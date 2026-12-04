@@ -55,9 +55,9 @@ bool IsBuiltinProfile(const std::string& id);
 // profile chosen automatically for a game (from the title of its banner), "" if none
 std::string AutoProfileFor(const std::string& title);
 
-const char* DsKeyName(int k);
-const char* SwButtonName(int b);   // with the button icons of the system font
-const char* RightStickName(int m);
+const char* DsKeyName(int k);      // a button name, or a translation key for the directions
+const char* SwButtonName(int b);   // the button icon of the system font, "" if none
+const char* RightStickName(int m); // translation key
 
 // Right stick -> touch screen, called once per frame. sx, sy: stick position, -1..1, y positive = up.
 class StickTouch

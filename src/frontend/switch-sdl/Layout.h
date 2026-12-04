@@ -43,7 +43,7 @@ struct DisplayOptions
     std::string Write() const;
 };
 
-// names shown in the menu
+// translation keys of the names shown in the menu
 const char* LayoutName(int layout);
 const char* SizingName(int sizing);
 const char* RotationName(int rotation);

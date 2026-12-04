@@ -61,6 +61,7 @@
 
 #include "Args.h"
 #include "Gfx.h"
+#include "I18n.h"
 #include "Controls.h"
 #include "LaunchArgs.h"
 #include "Layout.h"
@@ -327,6 +328,10 @@ int main(int argc, char** argv)
 {
     // started from the album (applet mode): ~400 MB of memory instead of ~3.2 GB, not enough for the emulator (the JIT and
     // the GPU driver crashed, sometimes restarting the console). Checked before anything else, and the message uses the
+    // texts of the interface (romfs:/lang), in the language of ui.txt or of the console
+    romfsInit();
+    I18n::Init(ReadConfig("ui.txt")["lang"]);
+
     // text console of libnx (no GPU driver): say how to start in application mode, then quit
     {
         AppletType at = appletGetAppletType();
@@ -337,18 +342,7 @@ int main(int argc, char** argv)
             PadState pad;
             padInitializeAny(&pad);
             // ASCII only: the font of the libnx console has no accented letters
-            printf("\n\n\x1b[36m  Honeydew " SWITCH_APP_VERSION "\x1b[0m\n\n"
-                   "  Honeydew a ete lance depuis l'Album (mode applet) :\n"
-                   "  ce mode ne laisse pas assez de memoire a l'emulateur.\n\n"
-                   "  Lancez-le en mode application :\n"
-                   "   1. Dans le menu HOME, maintenez R en lancant un jeu (n'importe lequel).\n"
-                   "   2. Gardez R maintenu en choisissant l'utilisateur.\n"
-                   "   3. Le menu des homebrews s'ouvre : lancez Honeydew.\n\n"
-                   "  ---\n\n"
-                   "  Started from the Album (applet mode): not enough memory. Hold R while\n"
-                   "  starting any game from the HOME menu (and while choosing the user),\n"
-                   "  then start Honeydew from the homebrew menu.\n\n"
-                   "\x1b[36m  Appuyez sur un bouton pour quitter / press any button to quit.\x1b[0m\n");
+            printf("\n\n\x1b[36m  Honeydew " SWITCH_APP_VERSION "\x1b[0m\n\n%s", I18n::T("applet.message").c_str());
             consoleUpdate(nullptr);
             while (appletMainLoop())
             {
@@ -554,7 +548,7 @@ int main(int argc, char** argv)
         FILE* f = fopen((std::string(ConfigDir) + "/ui.txt").c_str(), "w");
         if (!f) return;
         fprintf(f, "%sfilter=%d\nshowfps=%d\nlayoutkeys=%d\n", disp.Write().c_str(), filter, showFps ? 1 : 0, layoutKeys ? 1 : 0);
-        for (const char* k : {"cpu", "threaded", "gpu", "gpuscale", "controls", "menurot"})
+        for (const char* k : {"cpu", "threaded", "gpu", "gpuscale", "controls", "menurot", "lang"})
             if (ui0.count(k)) fprintf(f, "%s=%s\n", k, ui0[k].c_str());
         fclose(f);
         if (gameUiFile.empty()) return;
@@ -588,6 +582,7 @@ int main(int argc, char** argv)
         }
         HomeChoice choice = RunHome(renderer, ConfigDir, startDir, SWITCH_APP_VERSION);
         renderer -> Rot = 0; // a rotação do menu nao vale para o jogo
+        Ui::TouchRot = 0;
         romPath = choice.Path;
         homeLoadSlot = choice.LoadSlot;
         if (romPath.empty())
@@ -631,7 +626,7 @@ int main(int argc, char** argv)
     if (!ReadFile(romPath, romData, romLen) || romLen < 0x200)
     {
         logf("cannot read rom %s\n", romPath.c_str());
-        Ui::Message(renderer, "Impossible de lire ce jeu", "Le fichier n'a pas pu être lu (ou il est trop petit pour être un jeu DS) :\n" + romPath, "Retour");
+        Ui::Message(renderer, I18n::T("error.read.title"), I18n::T("error.read.body") + "\n" + romPath, I18n::T("back"));
         GfxTexDestroy(&tex);
         earlyExit();
         goHome();
@@ -745,7 +740,7 @@ int main(int argc, char** argv)
         logf("failed to parse the ROM\n");
         watchdogStop = true;
         watchdog.join();
-        Ui::Message(renderer, "Ce fichier n'est pas un jeu DS valide", "melonDS n'a pas reconnu ce fichier comme une ROM de Nintendo DS :\n" + romPath, "Retour");
+        Ui::Message(renderer, I18n::T("error.invalid.title"), I18n::T("error.invalid.body") + "\n" + romPath, I18n::T("back"));
         if (audio) SDL_CloseAudioDevice(audio);
         GfxTexDestroy(&tex);
         nds.reset();
@@ -1046,7 +1041,7 @@ int main(int argc, char** argv)
         std::string name = StripExt(BaseName(romPath)) + "_" + stamp + ".png";
         bool ok = WritePng(dir + "/" + name, captureFull(), 256, 384);
         logf("screenshot %s: %s\n", name.c_str(), ok ? "ok" : "FAILED");
-        return ok ? "Capture enregistrée (screenshots/)" : "Échec de la capture d'écran.";
+        return I18n::T(ok ? "screenshot.ok" : "screenshot.fail");
     };
 
     // in-game menu (ZL + ZR + PLUS): emulation is paused. Returns 0 = resume, 1 = change ROM, 2 = quit
@@ -1061,7 +1056,9 @@ int main(int argc, char** argv)
         enum { PageMain, PageDisplay, PagePerf, PageStates };
         Ui::ListState pageSt[4];
         std::string note;
-        auto onOff = [](bool v) { return std::string(v ? "oui" : "non"); };
+        using I18n::T;
+        using I18n::Tf;
+        auto onOff = [](bool v) { return I18n::T(v ? "yes" : "no"); };
         auto display = [&]() { computeLayout(); saveUi(); };
         int shownPage = page;
         while (result < 0 && appletMainLoop())
@@ -1070,23 +1067,23 @@ int main(int argc, char** argv)
             std::vector<Ui::Item> items;
             if (page == PageMain)
             {
-                items.push_back({"Reprendre", "", [&](int, bool act) { if (act) result = 0; }});
-                items.push_back({"États", "", [&](int, bool act) { if (act) page = PageStates; }});
-                items.push_back({"Capture d'écran", "", [&](int, bool act) { if (act) note = takeScreenshot(); }});
-                items.push_back({"Affichage", "", [&](int, bool act) { if (act) page = PageDisplay; }});
-                items.push_back({"Commandes", profiles[profileIdx].Name, [&](int dir, bool) {
+                items.push_back({T("menu.resume"), "", [&](int, bool act) { if (act) result = 0; }});
+                items.push_back({T("menu.states"), "", [&](int, bool act) { if (act) page = PageStates; }});
+                items.push_back({T("menu.screenshot"), "", [&](int, bool act) { if (act) note = takeScreenshot(); }});
+                items.push_back({T("menu.display"), "", [&](int, bool act) { if (act) page = PageDisplay; }});
+                items.push_back({T("menu.controls"), IsBuiltinProfile(profiles[profileIdx].Id) ? T("profile." + profiles[profileIdx].Id) : profiles[profileIdx].Name, [&](int dir, bool) {
                     int n = (int)profiles.size();
                     profileIdx = (profileIdx + (dir < 0 ? n - 1 : 1)) % n;
                     controlsId = profiles[profileIdx].Id;   // remembered for this game (held keys are reset when the menu closes)
                     saveUi();
                 }});
-                items.push_back({"Performances", "", [&](int, bool act) { if (act) page = PagePerf; }});
-                items.push_back({"Changer de jeu", "", [&](int, bool act) { if (act) result = 1; }});
-                items.push_back({"Quitter", "", [&](int, bool act) { if (act) result = 2; }});
+                items.push_back({T("menu.performance"), "", [&](int, bool act) { if (act) page = PagePerf; }});
+                items.push_back({T("menu.changegame"), "", [&](int, bool act) { if (act) result = 1; }});
+                items.push_back({T("menu.quit"), "", [&](int, bool act) { if (act) result = 2; }});
             }
             else if (page == PagePerf)
             {
-                items.push_back({"Fréquence CPU", (autoClock ? "auto (" + std::to_string(overclockMHz) + " MHz)" : std::to_string(overclockMHz) + " MHz"), [&](int dir, bool) {
+                items.push_back({T("setting.cpu"), (autoClock ? T("cpu.auto") + " (" + std::to_string(overclockMHz) + " MHz)" : std::to_string(overclockMHz) + " MHz"), [&](int dir, bool) {
                     const int steps[] = {0, 1020, 1224, 1581, 1785};   // 0 = auto
                     int idx = 0;
                     if (!autoClock)
@@ -1100,24 +1097,24 @@ int main(int argc, char** argv)
                     if (clkOk) clkrstSetClockRate(&cpuSession, (u32)overclockMHz * 1000000u);
                     saveUi();
                 }});
-                items.push_back({"Rendu 3D", std::string(useGpu ? "GPU (GLES 3)" : "logiciel"), [&](int, bool) {
+                items.push_back({T("setting.gpu"), T(useGpu ? "gpu.gles" : "gpu.software"), [&](int, bool) {
                     bool want = !useGpu;
                     if (applyRenderer(want)) useGpu = want;
                     else applyRenderer(useGpu);
                     gpuTex = 0;
                     saveUi();
                 }});
-                items.push_back({"Résolution GPU", std::to_string(gpuScale) + "x" + (useGpu ? "" : " (rendu GPU seulement)"), [&](int dir, bool) {
+                items.push_back({T("setting.gpuscale"), std::to_string(gpuScale) + "x" + (useGpu ? std::string() : T("menu.gpuonly")), [&](int dir, bool) {
                     gpuScale = dir ? std::clamp(gpuScale + dir, 1, 3) : gpuScale % 3 + 1;
                     if (useGpu) applyRenderer(true);
                     saveUi();
                 }});
-                items.push_back({"3D sur un 2e cœur", std::string(threaded3d ? "oui (logiciel)" : "non"), [&](int, bool) {
+                items.push_back({T("menu.threaded"), T(threaded3d ? "menu.threaded.on" : "no"), [&](int, bool) {
                     threaded3d = !threaded3d;
                     if (!useGpu) applyRenderer(false);
                     saveUi();
                 }});
-                items.push_back({"Retour", "", [&](int, bool act) { if (act) page = PageMain; }});
+                items.push_back({T("back"), "", [&](int, bool act) { if (act) page = PageMain; }});
             }
             else if (page == PageStates)
             {
@@ -1125,59 +1122,59 @@ int main(int argc, char** argv)
                 for (int s2 = 1; s2 <= 4; s2++)
                 {
                     std::string d = FileDate(statePath(s2));
-                    items.push_back({"Charger l'état " + std::to_string(s2), d.empty() ? "vide" : d, [&, s2](int, bool act) {
+                    items.push_back({Tf("state.load", {std::to_string(s2)}), d.empty() ? T("state.empty") : d, [&, s2](int, bool act) {
                         if (!act) return;
                         slot = s2;
                         bool ok = loadState(s2);
                         stateLoaded |= ok;
                         logf("load state slot %d: %s\n", s2, ok ? "ok" : "FAILED");
-                        note = ok ? "État chargé." : "Aucun état dans cet emplacement.";
+                        note = I18n::T(ok ? "state.loaded" : "state.none");
                         if (ok) result = 0;
                     }});
                 }
                 for (int s2 = 1; s2 <= 4; s2++)
                 {
                     std::string d = FileDate(statePath(s2));
-                    items.push_back({"Sauver l'état " + std::to_string(s2), d.empty() ? "vide" : d, [&, s2](int, bool act) {
+                    items.push_back({Tf("state.save", {std::to_string(s2)}), d.empty() ? T("state.empty") : d, [&, s2](int, bool act) {
                         if (!act) return;
                         slot = s2;
                         bool ok = saveState(s2, true);
                         logf("save state slot %d: %s\n", s2, ok ? "ok" : "FAILED");
-                        note = ok ? "État " + std::to_string(s2) + " sauvegardé." : "Échec de la sauvegarde.";
+                        note = ok ? I18n::Tf("state.saved", {std::to_string(s2)}) : I18n::T("state.savefail");
                     }});
                 }
-                items.push_back({"Retour", "", [&](int, bool act) { if (act) page = PageMain; }});
+                items.push_back({T("back"), "", [&](int, bool act) { if (act) page = PageMain; }});
             }
             else   // PageDisplay
             {
-                items.push_back({"Disposition", LayoutName(disp.Layout), [&](int dir, bool) { disp.Layout = (disp.Layout + (dir < 0 ? 2 : 1)) % 3; display(); }});
+                items.push_back({T("setting.layout"), T(LayoutName(disp.Layout)), [&](int dir, bool) { disp.Layout = (disp.Layout + (dir < 0 ? 2 : 1)) % 3; display(); }});
                 if (disp.Layout == 2)
-                    items.push_back({"Grand écran", std::string(disp.Swap ? "bas" : "haut"), [&](int, bool) { disp.Swap = !disp.Swap; display(); }});
+                    items.push_back({T("bigscreen"), T(disp.Swap ? "screen.bottom" : "screen.top"), [&](int, bool) { disp.Swap = !disp.Swap; display(); }});
                 else
                 {
-                    items.push_back({"Taille des écrans", SizingName(disp.Sizing), [&](int dir, bool) { disp.Sizing = (disp.Sizing + (dir < 0 ? 4 : 1)) % 5; display(); }});
-                    items.push_back({"Inverser haut et bas", onOff(disp.Swap), [&](int, bool) { disp.Swap = !disp.Swap; display(); }});
+                    items.push_back({T("setting.sizing"), T(SizingName(disp.Sizing)), [&](int dir, bool) { disp.Sizing = (disp.Sizing + (dir < 0 ? 4 : 1)) % 5; display(); }});
+                    items.push_back({T("setting.swap"), onOff(disp.Swap), [&](int, bool) { disp.Swap = !disp.Swap; display(); }});
                 }
-                items.push_back({"Rotation", RotationName(disp.Rotation), [&](int dir, bool) {
+                items.push_back({T("setting.rotation"), T(RotationName(disp.Rotation)), [&](int dir, bool) {
                     const int rots[] = {0, 1, 3};
                     int idx = disp.Rotation == 1 ? 1 : disp.Rotation == 3 ? 2 : 0;
                     disp.Rotation = rots[(idx + (dir < 0 ? 2 : 1)) % 3];
                     display();
                 }});
-                items.push_back({"Échelle", std::string(disp.IntegerScale ? "entière" : "ajustée à l'écran"), [&](int, bool) { disp.IntegerScale = !disp.IntegerScale; display(); }});
-                items.push_back({"Écart entre les écrans", std::to_string(disp.Gap), [&](int dir, bool) { disp.Gap = std::clamp(disp.Gap + (dir < 0 ? -8 : 8), 0, 64); if (!dir && disp.Gap == 64) disp.Gap = 0; display(); }});
-                items.push_back({"Grand écran si le bas est noir", onOff(disp.AutoTop), [&](int, bool) { disp.AutoTop = !disp.AutoTop; bottomBlack.Reset(); display(); }});
-                items.push_back({"Filtre", std::string(filter ? "lissé" : "pixels nets"), [&](int, bool) { filter ^= 1; makeTexture(); saveUi(); }});
-                items.push_back({"Afficher les fps", onOff(showFps), [&](int, bool) { showFps = !showFps; saveUi(); }});
-                items.push_back({"Raccourcis de disposition", std::string(layoutKeys ? "activés" : "désactivés"), [&](int, bool) { layoutKeys = !layoutKeys; saveUi(); }});
-                items.push_back({"Retour", "", [&](int, bool act) { if (act) page = PageMain; }});
+                items.push_back({T("setting.intscale"), T(disp.IntegerScale ? "scale.integer" : "scale.fit"), [&](int, bool) { disp.IntegerScale = !disp.IntegerScale; display(); }});
+                items.push_back({T("setting.gap"), std::to_string(disp.Gap), [&](int dir, bool) { disp.Gap = std::clamp(disp.Gap + (dir < 0 ? -8 : 8), 0, 64); if (!dir && disp.Gap == 64) disp.Gap = 0; display(); }});
+                items.push_back({T("setting.autotop"), onOff(disp.AutoTop), [&](int, bool) { disp.AutoTop = !disp.AutoTop; bottomBlack.Reset(); display(); }});
+                items.push_back({T("setting.filter"), T(filter ? "filter.smooth" : "filter.sharp"), [&](int, bool) { filter ^= 1; makeTexture(); saveUi(); }});
+                items.push_back({T("setting.showfps"), onOff(showFps), [&](int, bool) { showFps = !showFps; saveUi(); }});
+                items.push_back({T("setting.layoutkeys.short"), T(layoutKeys ? "on" : "off"), [&](int, bool) { layoutKeys = !layoutKeys; saveUi(); }});
+                items.push_back({T("back"), "", [&](int, bool act) { if (act) page = PageMain; }});
             }
             GfxClear(renderer);
             drawScreens();
             // panel on the left: on the display page the screens stay visible behind
             Ui::Fill(renderer, 0, 0, 1280, 720, 10, 14, 22, page == PageDisplay ? 60 : 140);
             Ui::Fill(renderer, 0, 0, 620, 720, 35, 38, 44, 242);
-            static const char* const titles[] = {"Honeydew", "Affichage", "Performances", "États"};
+            const std::string titles[] = {"Honeydew", T("menu.display"), T("menu.performance"), T("menu.states")};
             Ui::DrawText(renderer, titles[page], 40, 22, Ui::Text, Ui::Big);
             if (page == PageStates)
             {
@@ -1190,17 +1187,17 @@ int main(int argc, char** argv)
                 if (ReadThumb(tp, px, tw, th))
                 {
                     Ui::DrawImage(renderer, tp + FileDate(tp), px.data(), tw, th, 760, 100, 384, 576, true);
-                    Ui::DrawText(renderer, "État " + std::to_string(sl) + "  " + FileDate(tp), 952, 40, Ui::TextDim, Ui::Small, 380, 1);
+                    Ui::DrawText(renderer, Tf("state.name", {std::to_string(sl)}) + "  " + FileDate(tp), 952, 40, Ui::TextDim, Ui::Small, 380, 1);
                 }
                 else
-                    Ui::DrawText(renderer, "État " + std::to_string(sl) + " : aucune image", 952, 380, Ui::TextDim, Ui::Small, 380, 1);
+                    Ui::DrawText(renderer, Tf("state.noimage", {std::to_string(sl)}), 952, 380, Ui::TextDim, Ui::Small, 380, 1);
             }
             if (page == PageMain) Ui::DrawText(renderer, SWITCH_APP_VERSION, 40 + Ui::TextWidth("Honeydew", Ui::Big) + 12, 36, Ui::TextDim, Ui::Small);
             Ui::Fill(renderer, 20, 84, 580, 1, 90, 96, 106);
             Ui::DrawList(renderer, items, pageSt[page], 16, 96, 580, 10, 54);
             Ui::Fill(renderer, 20, 646, 580, 1, 90, 96, 106);
             if (!note.empty()) Ui::DrawText(renderer, note, 40, 606, Ui::AccentText, Ui::Small, 560);
-            Ui::DrawText(renderer, page == PageMain ? UI_A " Valider   " UI_DPAD_LR " Changer   " UI_B " Reprendre" : UI_A " / " UI_DPAD_LR " Changer   " UI_B " Retour", 40, 666, Ui::Text, Ui::Small, 570);
+            Ui::DrawText(renderer, T(page == PageMain ? "hint.menumain" : "hint.menusub"), 40, 666, Ui::Text, Ui::Small, 570);
             GfxPresent(renderer);
             Ui::Trim();
 
@@ -1341,7 +1338,7 @@ int main(int argc, char** argv)
                         else disp.Swap = !disp.Swap;
                         computeLayout();
                         saveUi();
-                        showNote(std::string("Disposition ") + LayoutName(disp.Layout) + (disp.Swap ? (disp.Layout == 2 ? ", grand écran : bas" : ", inversée") : ""));
+                        showNote(I18n::Tf("note.layout", {I18n::T(LayoutName(disp.Layout))}) + (disp.Swap ? I18n::T(disp.Layout == 2 ? "note.bigbottom" : "note.swapped") : std::string()));
                     }
                     else if (b == 1)
                         running = false;   // ZL + ZR + B: quit (the state is saved in slot 0)
@@ -1599,7 +1596,7 @@ int main(int argc, char** argv)
                     gpuTex = 0;
                     saveUi();
                     logAsync("renderer: %d.%d screen sections per frame, switched to software rendering for this game\n", sectionsTenths / 10, sectionsTenths % 10);
-                    showNote("Rendu logiciel pour ce jeu (plus rapide ici), réglable dans le menu");
+                    showNote(I18n::T("note.software"));
                     noteUntil = now + std::chrono::seconds(5);
                 }
                 else applyRenderer(true);

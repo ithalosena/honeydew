@@ -275,6 +275,17 @@ static int MapButton(int b)
     return b <= BtnDown ? b : BtnNone;
 }
 
+int TouchRot = 0;
+
+// converte o toque (0..1 na tela real) para as coordenadas do menu girado
+static void ToMenu(float tx, float ty, float& x, float& y)
+{
+    float fx = tx * 1280, fy = ty * 720;
+    if (TouchRot == 1)      { x = fy; y = 1280 - fx; }
+    else if (TouchRot == 3) { x = 720 - fy; y = fx; }
+    else                    { x = fx; y = fy; }
+}
+
 bool Poll(Input& in, int timeoutMs)
 {
     in = Input();
@@ -313,13 +324,13 @@ bool Poll(Input& in, int timeoutMs)
             break;
         case SDL_FINGERDOWN:
             FingerDown = true; FingerMoved = false;
-            FingerX0 = ev.tfinger.x * 1280; FingerY0 = FingerLastY = ev.tfinger.y * 720;
+            ToMenu(ev.tfinger.x, ev.tfinger.y, FingerX0, FingerY0); FingerLastY = FingerY0;
             in.Touching = true; in.TouchX = (int)FingerX0; in.TouchY = (int)FingerY0;
             return true;
         case SDL_FINGERMOTION:
         {
             if (!FingerDown) break;
-            float x = ev.tfinger.x * 1280, y = ev.tfinger.y * 720;
+            float x, y; ToMenu(ev.tfinger.x, ev.tfinger.y, x, y);
             if (std::abs(x - FingerX0) > 20 || std::abs(y - FingerY0) > 20) FingerMoved = true;
             in.Touching = true; in.TouchX = (int)x; in.TouchY = (int)y;
             in.DragY = FingerMoved ? (int)(y - FingerLastY) : 0;
@@ -327,12 +338,15 @@ bool Poll(Input& in, int timeoutMs)
             return true;
         }
         case SDL_FINGERUP:
+        {
             if (!FingerDown) break;
             FingerDown = false;
             in.Touching = false;
-            in.TouchX = (int)(ev.tfinger.x * 1280); in.TouchY = (int)(ev.tfinger.y * 720);
+            float x, y; ToMenu(ev.tfinger.x, ev.tfinger.y, x, y);
+            in.TouchX = (int)x; in.TouchY = (int)y;
             in.Tap = !FingerMoved;
             return true;
+        }
         }
     }
 }

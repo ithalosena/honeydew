@@ -31,12 +31,16 @@
 #include <switch.h>
 
 #include "Controls.h"
+#include "I18n.h"
 #include "Layout.h"
 #include "RomInfo.h"
 #include "Ui.h"
 #include "UiHome.h"
+#include "BuildStamp.h"
 
 using namespace Ui;
+using I18n::T;
+using I18n::Tf;
 
 KeyValues ReadKeyValues(const std::string& path)
 {
@@ -96,20 +100,21 @@ static const SettingDef* FindDef(const char* key);
 static const std::vector<SettingDef>& Defs()
 {
     static const std::vector<SettingDef> defs = {
-        {"layout", "Disposition", {{"0", "verticale"}, {"1", "horizontale"}, {"2", "hybride"}}, "0"},
-        {"sizing", "Taille des écrans", {{"0", "égale"}, {"1", "haut plus grand"}, {"2", "bas plus grand"}, {"3", "haut seul"}, {"4", "bas seul"}}, "0"},
-        {"swap", "Inverser haut et bas", {{"0", "non"}, {"1", "oui"}}, "0"},
-        {"rotation", "Rotation", {{"0", "normale"}, {"1", "livre (90°)"}, {"3", "livre (270°)"}}, "0"},
-        {"intscale", "Échelle", {{"0", "ajustée à l'écran"}, {"1", "entière"}}, "0"},
-        {"gap", "Écart entre les écrans", {{"0", "0"}, {"8", "8"}, {"16", "16"}, {"32", "32"}, {"64", "64"}}, "0"},
-        {"autotop", "Grand écran si le bas est noir", {{"1", "oui"}, {"0", "non"}}, "1"},
-        {"gpu", "Rendu 3D", {{"1", "GPU (GLES 3)"}, {"0", "logiciel"}}, "1"},
-        {"gpuscale", "Résolution GPU", {{"1", "1x"}, {"2", "2x"}, {"3", "3x"}}, "2"},
-        {"threaded", "3D sur un 2e cœur (logiciel)", {{"1", "oui"}, {"0", "non"}}, "1"},
-        {"cpu", "Fréquence CPU", {{"0", "auto"}, {"1020", "1020 MHz"}, {"1224", "1224 MHz"}, {"1581", "1581 MHz"}, {"1785", "1785 MHz"}}, "0"},
-        {"filter", "Filtre", {{"0", "pixels nets"}, {"1", "lissé"}}, "0"},
-        {"showfps", "Afficher les fps", {{"0", "non"}, {"1", "oui"}}, "0"},
-        {"layoutkeys", "Raccourcis de disposition (ZL+ZR+Haut / Moins)", {{"1", "activés"}, {"0", "désactivés"}}, "1"},
+        // labels are translation keys (a label without a translation, like "8", is shown as is)
+        {"layout", "setting.layout", {{"0", "layout.vertical"}, {"1", "layout.horizontal"}, {"2", "layout.hybrid"}}, "0"},
+        {"sizing", "setting.sizing", {{"0", "sizing.even"}, {"1", "sizing.top"}, {"2", "sizing.bottom"}, {"3", "sizing.toponly"}, {"4", "sizing.bottomonly"}}, "0"},
+        {"swap", "setting.swap", {{"0", "no"}, {"1", "yes"}}, "0"},
+        {"rotation", "setting.rotation", {{"0", "rotation.normal"}, {"1", "rotation.book90"}, {"3", "rotation.book270"}}, "0"},
+        {"intscale", "setting.intscale", {{"0", "scale.fit"}, {"1", "scale.integer"}}, "0"},
+        {"gap", "setting.gap", {{"0", "0"}, {"8", "8"}, {"16", "16"}, {"32", "32"}, {"64", "64"}}, "0"},
+        {"autotop", "setting.autotop", {{"1", "yes"}, {"0", "no"}}, "1"},
+        {"gpu", "setting.gpu", {{"1", "gpu.gles"}, {"0", "gpu.software"}}, "1"},
+        {"gpuscale", "setting.gpuscale", {{"1", "1x"}, {"2", "2x"}, {"3", "3x"}}, "2"},
+        {"threaded", "setting.threaded", {{"1", "yes"}, {"0", "no"}}, "1"},
+        {"cpu", "setting.cpu", {{"0", "cpu.auto"}, {"1020", "1020 MHz"}, {"1224", "1224 MHz"}, {"1581", "1581 MHz"}, {"1785", "1785 MHz"}}, "0"},
+        {"filter", "setting.filter", {{"0", "filter.sharp"}, {"1", "filter.smooth"}}, "0"},
+        {"showfps", "setting.showfps", {{"0", "no"}, {"1", "yes"}}, "0"},
+        {"layoutkeys", "setting.layoutkeys", {{"1", "on"}, {"0", "off"}}, "1"},
     };
     return defs;
 }
@@ -138,7 +143,7 @@ static void AddSetting(std::vector<Item>& items, KeyValues& kv, const KeyValues*
     int idx = 0;
     for (size_t i = 0; i < d->Choices.size(); i++)
         if (v == d->Choices[i].Value) idx = (int)i;
-    items.push_back({label ? label : d->Label, d->Choices[idx].Label, [&kv, d, idx, changed](int dir, bool) {
+    items.push_back({T(label ? label : d->Label), T(d->Choices[idx].Label), [&kv, d, idx, changed](int dir, bool) {
         int n = (int)d->Choices.size();
         kv[d->Key] = d->Choices[(idx + (dir < 0 ? n - 1 : 1)) % n].Value;
         changed();
@@ -148,8 +153,8 @@ static void AddSetting(std::vector<Item>& items, KeyValues& kv, const KeyValues*
 static std::vector<Item> SettingItems(KeyValues& kv, const KeyValues* fallback, bool general, const std::function<void()>& changed)
 {
     std::vector<Item> items;
-    auto header = [&](const char* t) { Item it; it.Label = t; it.Header = true; items.push_back(it); };
-    header("Écrans");
+    auto header = [&](const char* t) { Item it; it.Label = T(t); it.Header = true; items.push_back(it); };
+    header("header.screens");
     AddSetting(items, kv, fallback, "layout", changed);
     bool hybrid = Value(kv, fallback, *FindDef("layout")) == "2";
     if (hybrid)
@@ -157,7 +162,7 @@ static std::vector<Item> SettingItems(KeyValues& kv, const KeyValues* fallback, 
         // hybrid: "swap" chooses the big screen
         const SettingDef* d = FindDef("swap");
         bool bottom = Value(kv, fallback, *d) == "1";
-        items.push_back({"Grand écran", bottom ? "bas" : "haut", [&kv, bottom, changed](int, bool) { kv["swap"] = bottom ? "0" : "1"; changed(); }});
+        items.push_back({T("bigscreen"), T(bottom ? "screen.bottom" : "screen.top"), [&kv, bottom, changed](int, bool) { kv["swap"] = bottom ? "0" : "1"; changed(); }});
     }
     else
     {
@@ -168,15 +173,15 @@ static std::vector<Item> SettingItems(KeyValues& kv, const KeyValues* fallback, 
     AddSetting(items, kv, fallback, "intscale", changed);
     AddSetting(items, kv, fallback, "gap", changed);
     AddSetting(items, kv, fallback, "autotop", changed);
-    header("Rendu");
+    header("header.rendering");
     AddSetting(items, kv, fallback, "gpu", changed);
     AddSetting(items, kv, fallback, "gpuscale", changed);
     AddSetting(items, kv, fallback, "threaded", changed);
-    header("Processeur");
+    header("header.cpu");
     AddSetting(items, kv, fallback, "cpu", changed);
     if (general)
     {
-        header("Affichage");
+        header("header.display");
         AddSetting(items, kv, fallback, "filter", changed);
         AddSetting(items, kv, fallback, "showfps", changed);
         AddSetting(items, kv, fallback, "layoutkeys", changed);
@@ -196,12 +201,15 @@ struct Entry
     std::shared_ptr<RomInfo> Info;
 };
 
+// language of the titles read from the ROM banners
+static int BannerLanguage() { return atoi(T("rom.bannerLanguage").c_str()); }
+
 static void LoadInfo(Entry& e, const std::string& configDir)
 {
     if (e.Loaded || e.Dir) return;
     e.Loaded = true;
     e.Info = std::make_shared<RomInfo>();
-    ReadRomInfo(e.Path, *e.Info, 2);
+    ReadRomInfo(e.Path, *e.Info, BannerLanguage());
     e.HasGameSettings = IsFile(configDir + "/" + StripExt(BaseName(e.Path)) + ".ui");
 }
 
@@ -238,7 +246,7 @@ static std::vector<Entry> ListDir(const std::string& dir)
     if (dir.size() > 6)
     {
         Entry up;
-        up.Name = "Dossier parent";
+        up.Name = T("list.parent");
         up.Dir = up.Up = true;
         size_t sl = dir.find_last_of('/');
         up.Path = sl <= 5 ? "sdmc:/" : dir.substr(0, sl);
@@ -315,7 +323,7 @@ static void DrawDetails(Gfx* g, Entry* e, const std::string& configDir)
     if (e->Dir)
     {
         DrawFolderIcon(g, x + 120, ListY + 40, e->Up);
-        DrawWrapped(g, e->Up ? "Revenir au dossier parent" : e->Name, x, ListY + 130, w, Text, Normal, 3);
+        DrawWrapped(g, e->Up ? T("details.parent") : e->Name, x, ListY + 130, w, Text, Normal, 3);
         return;
     }
     LoadInfo(*e, configDir);
@@ -328,8 +336,8 @@ static void DrawDetails(Gfx* g, Entry* e, const std::string& configDir)
     y += 10;
     DrawText(g, r.FileName, x, y, TextDim, Small, w);
     y += 32;
-    std::string s = r.GameCode.empty() ? "" : "Code " + r.GameCode + "   ";
-    s += e->HasGameSettings ? "Réglages propres à ce jeu" : (BuiltinSoftware(r.GameCode) ? "Rendu logiciel (par défaut pour ce jeu)" : "Réglages généraux");
+    std::string s = r.GameCode.empty() ? "" : Tf("details.code", {r.GameCode}) + "   ";
+    s += T(e->HasGameSettings ? "details.ownsettings" : (BuiltinSoftware(r.GameCode) ? "details.softdefault" : "details.general"));
     DrawText(g, s, x, y, e->HasGameSettings ? AccentText : TextDim, Small, w);
 }
 
@@ -375,10 +383,23 @@ static bool SaveProfile(const std::string& configDir, const ControlProfile& p)
     return fclose(f) == 0;
 }
 
+// built-in profiles are named in the chosen language, the others keep their own name
+static std::string ProfileLabel(const ControlProfile& p)
+{
+    return IsBuiltinProfile(p.Id) ? T("profile." + p.Id) : p.Name;
+}
+
+static std::string SwitchButtonLabel(int b)
+{
+    std::string icon = SwButtonName(b);
+    if (icon.empty()) return T("control.none");
+    return b == SwLStick || b == SwRStick ? Tf("control.click", {icon}) : icon;
+}
+
 static std::string ProfileName(const std::vector<ControlProfile>& profiles, const std::string& id)
 {
-    for (const ControlProfile& p : profiles) if (p.Id == id) return p.Name;
-    return "Standard";
+    for (const ControlProfile& p : profiles) if (p.Id == id) return ProfileLabel(p);
+    return T("profile.standard");
 }
 
 // editing one profile: each DS button (A then press the Switch button, or left/right), sticks, sensitivity
@@ -390,42 +411,42 @@ static void ProfileEditor(Gfx* g, const std::string& configDir, ControlProfile& 
     bool done = false;
     while (!done && appletMainLoop())
     {
-        auto save = [&]() { note = SaveProfile(configDir, p) ? "Enregistré." : "Impossible d'écrire le profil."; };
+        auto save = [&]() { note = T(SaveProfile(configDir, p) ? "profile.saved" : "profile.writefail"); };
         std::vector<Item> items;
-        auto header = [&](const char* t) { Item it; it.Label = t; it.Header = true; items.push_back(it); };
-        header("Boutons de la DS");
+        auto header = [&](const char* t) { Item it; it.Label = T(t); it.Header = true; items.push_back(it); };
+        header("header.dsbuttons");
         static const int order[DsKeyCount] = {DsA, DsB, DsX, DsY, DsL, DsR, DsStart, DsSelect, DsUp, DsDown, DsLeft, DsRight};
         for (int k : order)
-            items.push_back({std::string("DS ") + DsKeyName(k), capture == k ? "appuyez sur un bouton..." : SwButtonName(p.Button[k]), [&, k](int dir, bool act) {
+            items.push_back({"DS " + T(DsKeyName(k)), capture == k ? T("profile.press") : SwitchButtonLabel(p.Button[k]), [&, k](int dir, bool act) {
                 if (act) { capture = k; return; }
                 p.Button[k] = (p.Button[k] + 1 + (dir < 0 ? SwButtonCount : 2)) % (SwButtonCount + 1) - 1;   // -1 (none) .. 15
                 save();
             }});
-        header("Sticks");
-        items.push_back({"Stick gauche", p.LeftStickDpad ? "croix" : "rien", [&](int, bool) { p.LeftStickDpad = !p.LeftStickDpad; save(); }});
-        items.push_back({"Stick droit", RightStickName(p.RightStick), [&](int dir, bool) { p.RightStick = (p.RightStick + (dir < 0 ? RightModeCount - 1 : 1)) % RightModeCount; save(); }});
-        items.push_back({"Vitesse (curseur, visée)", std::to_string(p.Sensitivity), [&](int dir, bool) { p.Sensitivity = dir ? std::clamp(p.Sensitivity + dir, 1, 10) : p.Sensitivity % 10 + 1; save(); }});
-        items.push_back({"Visée : axe vertical inversé", p.InvertY ? "oui" : "non", [&](int, bool) { p.InvertY = !p.InvertY; save(); }});
+        header("header.sticks");
+        items.push_back({T("profile.leftstick"), T(p.LeftStickDpad ? "profile.dpad" : "stick.none"), [&](int, bool) { p.LeftStickDpad = !p.LeftStickDpad; save(); }});
+        items.push_back({T("profile.rightstick"), T(RightStickName(p.RightStick)), [&](int dir, bool) { p.RightStick = (p.RightStick + (dir < 0 ? RightModeCount - 1 : 1)) % RightModeCount; save(); }});
+        items.push_back({T("profile.speed"), std::to_string(p.Sensitivity), [&](int dir, bool) { p.Sensitivity = dir ? std::clamp(p.Sensitivity + dir, 1, 10) : p.Sensitivity % 10 + 1; save(); }});
+        items.push_back({T("profile.inverty"), T(p.InvertY ? "yes" : "no"), [&](int, bool) { p.InvertY = !p.InvertY; save(); }});
         if (IsBuiltinProfile(p.Id))
-            items.push_back({"Rétablir ce profil d'origine", "", [&](int, bool act) {
+            items.push_back({T("profile.restore"), "", [&](int, bool act) {
                 if (!act) return;
                 remove((configDir + "/controls/" + p.Id + ".txt").c_str());
                 for (const ControlProfile& b : BuiltinProfiles()) if (b.Id == p.Id) p = b;
-                note = "Profil d'origine rétabli.";
+                note = T("profile.restored");
             }});
         else
-            items.push_back({"Supprimer ce profil", "", [&](int, bool act) {
+            items.push_back({T("profile.delete"), "", [&](int, bool act) {
                 if (!act) return;
                 remove((configDir + "/controls/" + p.Id + ".txt").c_str());
                 deleted = true;
                 done = true;
             }});
-        items.push_back({"Retour", "", [&](int, bool act) { if (act) done = true; }});
+        items.push_back({T("back"), "", [&](int, bool act) { if (act) done = true; }});
 
-        DrawFrame(g, "Commandes : " + p.Name, capture >= 0 ? std::vector<std::string>{"Appuyez sur le bouton à utiliser pour DS " + std::string(DsKeyName(capture))}
-                                                       : std::vector<std::string>{UI_A " Choisir le bouton", UI_DPAD_LR " Changer", UI_B " Retour"});
+        DrawFrame(g, Tf("profile.title", {ProfileLabel(p)}), capture >= 0 ? std::vector<std::string>{Tf("profile.capturehint", {T(DsKeyName(capture))})}
+                                                       : std::vector<std::string>{T("profile.hint.choose"), T("hint.lrchange"), T("hint.back")});
         DrawList(g, items, st, ListX, ListY, 1200, 9, 58);
-        DrawText(g, note.empty() ? UI_ZL " + " UI_ZR " ensemble restent les raccourcis de l'émulateur" : note, 60, 666, note.empty() ? TextDim : AccentText, Small, 560);
+        DrawText(g, note.empty() ? T("profile.footer") : note, 60, 666, note.empty() ? TextDim : AccentText, Small, 560);
         GfxPresent(g);
         Trim();
         Input in;
@@ -456,7 +477,7 @@ static void ProfilesPage(Gfx* g, const std::string& configDir)
         std::vector<ControlProfile> profiles = LoadProfiles(configDir);
         std::vector<Item> items;
         for (ControlProfile& p : profiles)
-            items.push_back({p.Name, RightStickName(p.RightStick), [&, id = p.Id](int, bool act) {
+            items.push_back({ProfileLabel(p), T(RightStickName(p.RightStick)), [&, id = p.Id](int, bool act) {
                 if (!act) return;
                 for (ControlProfile& q : profiles)
                     if (q.Id == id)
@@ -465,7 +486,7 @@ static void ProfilesPage(Gfx* g, const std::string& configDir)
                         ProfileEditor(g, configDir, q, deleted);
                     }
             }});
-        items.push_back({"Nouveau profil", "copie du profil Standard", [&](int, bool act) {
+        items.push_back({T("profiles.new"), T("profiles.newvalue"), [&](int, bool act) {
             if (!act) return;
             int n = 1;
             for (;;)
@@ -477,15 +498,15 @@ static void ProfilesPage(Gfx* g, const std::string& configDir)
             }
             ControlProfile p = BuiltinProfiles()[0];
             p.Id = "custom" + std::to_string(n);
-            p.Name = "Perso " + std::to_string(n);
+            p.Name = Tf("profile.custom", {std::to_string(n)});
             SaveProfile(configDir, p);
             bool deleted = false;
             ProfileEditor(g, configDir, p, deleted);
         }});
-        items.push_back({"Retour", "", [&](int, bool act) { if (act) done = true; }});
-        DrawFrame(g, "Profils de commandes", {UI_A " Modifier", UI_B " Retour"});
+        items.push_back({T("back"), "", [&](int, bool act) { if (act) done = true; }});
+        DrawFrame(g, T("profiles.title"), {T("hint.edit"), T("hint.back")});
         DrawList(g, items, st, ListX, ListY, 1200, 9, 58);
-        DrawText(g, "Metroid Prime Hunters et Star Fox Command prennent automatiquement leur profil.", 60, 666, TextDim, Small, 700);
+        DrawText(g, T("profiles.footer"), 60, 666, TextDim, Small, 700);
         GfxPresent(g);
         Trim();
         Input in;
@@ -514,18 +535,18 @@ static void GameSettings(Gfx* g, Entry& e, const std::string& configDir, const K
                 out[k] = Value(kv, &fallback, *FindDef(k));
             if (kv.count("controls")) out["controls"] = kv["controls"];
             kv = out;
-            note = WriteKeyValues(file, out) ? "" : "Impossible d'écrire " + file;
+            note = WriteKeyValues(file, out) ? "" : Tf("write.fail", {file});
             e.HasGameSettings = true;
         };
         std::vector<Item> items = SettingItems(kv, &fallback, false, save);
         {
             // controls: automatic (built-in profile for known games, else the default one) or one profile
             std::vector<ControlProfile> profiles = LoadProfiles(configDir);
-            Item h; h.Label = "Commandes"; h.Header = true; items.push_back(h);
+            Item h; h.Label = T("header.controls"); h.Header = true; items.push_back(h);
             std::string cur = kv.count("controls") ? kv["controls"] : "";
             std::string autoId = AutoProfileFor(e.Info->Title);
-            std::string shown = cur.empty() ? "automatique (" + ProfileName(profiles, autoId.empty() ? (general.count("controls") ? general.at("controls") : "standard") : autoId) + ")" : ProfileName(profiles, cur);
-            items.push_back({"Profil de commandes", shown, [&, profiles, cur](int dir, bool) {
+            std::string shown = cur.empty() ? Tf("gamesettings.auto", {ProfileName(profiles, autoId.empty() ? (general.count("controls") ? general.at("controls") : "standard") : autoId)}) : ProfileName(profiles, cur);
+            items.push_back({T("gamesettings.profile"), shown, [&, profiles, cur](int dir, bool) {
                 // cycle: automatic, then every profile
                 int n = (int)profiles.size(), idx = -1;
                 for (int i = 0; i < n; i++) if (profiles[i].Id == cur) idx = i;
@@ -535,20 +556,20 @@ static void GameSettings(Gfx* g, Entry& e, const std::string& configDir, const K
             }});
         }
         Item reset;
-        reset.Label = "Revenir aux réglages généraux";
+        reset.Label = T("gamesettings.reset");
         reset.Do = [&](int, bool act) {
             if (!act) return;
             remove(file.c_str());
             kv.clear();
             e.HasGameSettings = false;
-            note = "Ce jeu utilise maintenant les réglages généraux.";
+            note = T("gamesettings.resetdone");
         };
         items.push_back(reset);
 
-        DrawFrame(g, "Réglages : " + e.Info->Title, {UI_A " / " UI_DPAD_LR " Changer", UI_B " Retour"});
+        DrawFrame(g, Tf("gamesettings.title", {e.Info->Title}), {T("hint.change"), T("hint.back")});
         DrawList(g, items, st, ListX, ListY, 1200, 9, 58);
         if (!note.empty()) DrawText(g, note, 60, 666, Warn, Small, 700);
-        else DrawText(g, e.HasGameSettings ? "Réglages propres à ce jeu" : "Ce jeu suit les réglages généraux", 60, 666, TextDim, Small, 700);
+        else DrawText(g, T(e.HasGameSettings ? "details.ownsettings" : "gamesettings.follows"), 60, 666, TextDim, Small, 700);
         GfxPresent(g);
         Trim();
         Input in;
@@ -560,28 +581,16 @@ static void GameSettings(Gfx* g, Entry& e, const std::string& configDir, const K
 
 static void DrawHelp(Gfx* g)
 {
-    struct Line { const char* Keys; const char* What; };
-    static const Line lines[] = {
-        {UI_DPAD " / " UI_LSTICK "   " UI_A " " UI_B " " UI_X " " UI_Y "   " UI_L " " UI_R "   " UI_PLUS " " UI_MINUS, "Boutons de la DS (" UI_PLUS " = Start, " UI_MINUS " = Select)"},
-        {"Toucher l'écran", "Écran tactile de la DS (mode portable)"},
-        {UI_RSTICK, "Stylet, selon le profil : curseur + clic, stylet direct (Star Fox) ou visée (Metroid)"},
-        {UI_ZL " + " UI_ZR " + " UI_PLUS, "Menu : affichage, rendu, états, changer de jeu, quitter"},
-        {UI_ZL " + " UI_ZR " + " UI_X " / " UI_Y, "Sauvegarder / charger l'état"},
-        {UI_ZL " + " UI_ZR " + " UI_DPAD_LR, "Choisir l'emplacement d'état (1 à 4)"},
-        {UI_ZL " + " UI_ZR " + " UI_UP, "Disposition suivante (verticale, horizontale, hybride)"},
-        {UI_ZL " + " UI_ZR " + " UI_MINUS, "Inverser les écrans (hybride : grand écran haut/bas)"},
-        {UI_ZL " + " UI_ZR " + " UI_B, "Quitter (état sauvegardé, repris au lancement)"},
-        {UI_L " + " UI_R " + " UI_PLUS " + " UI_MINUS, "Va au jeu (retour à l'écran titre dans beaucoup de jeux)"},
-    };
+    static const char* const lines[] = {"help.buttons", "help.touch", "help.stylus", "help.menu", "help.state",
+                                        "help.slot", "help.layout", "help.swap", "help.quit", "help.reset"};
     int y = ListY + 6;
-    for (const Line& l : lines)
+    for (const char* l : lines)
     {
-        DrawText(g, l.Keys, 60, y, AccentText, Small, 480);
-        DrawText(g, l.What, 560, y, Text, Small, 680);
+        DrawText(g, T(std::string(l) + ".keys"), 60, y, AccentText, Small, 480);
+        DrawText(g, T(l), 560, y, Text, Small, 680);
         y += 50;
     }
-    DrawWrapped(g, "Pas de BIOS ni de firmware nécessaires. Les jeux (fichiers .nds de vos propres cartouches) peuvent être n'importe où sur la carte SD. "
-                   "Réglages, sauvegardes et états : sdmc:/switch/Honeydew/.", 60, y + 10, 1160, TextDim, Small);
+    DrawWrapped(g, T("help.footer"), 60, y + 10, 1160, TextDim, Small);
 }
 
 bool WriteThumb(const std::string& path, const std::vector<unsigned char>& rgba, int w, int h)
@@ -697,7 +706,7 @@ static std::string NoTabs(std::string s)
 // library entries, favourites first, then by title. Titles come from the cache when the file did not change.
 static std::vector<Entry> BuildLibrary(const std::vector<std::string>& dirs, const std::string& configDir, const std::vector<std::string>& favs)
 {
-    const std::string cacheFile = configDir + "/library.txt";
+    const std::string cacheFile = configDir + "/library-" + std::to_string(BannerLanguage()) + ".txt";
     auto cache = ReadLibCache(cacheFile);
     std::vector<std::string> paths;
     for (const std::string& d : dirs) ScanDir(d, 4, paths);
@@ -719,7 +728,7 @@ static std::vector<Entry> BuildLibrary(const std::vector<std::string>& dirs, con
         else
         {
             RomInfo r;
-            ReadRomInfo(p, r, 2);
+            ReadRomInfo(p, r, BannerLanguage());
             ce.Size = st.st_size; ce.MTime = st.st_mtime; ce.Code = r.GameCode; ce.Title = NoTabs(r.Title); ce.Subtitle = NoTabs(r.Subtitle);
         }
         newCache[p] = ce;
@@ -817,7 +826,7 @@ std::string FileDate(const std::string& path)
     struct tm* tm = localtime(&t);
     char buf[32];
     if (!tm) return "";
-    strftime(buf, sizeof(buf), "%d/%m %H:%M", tm);
+    strftime(buf, sizeof(buf), T("format.date").c_str(), tm);
     return buf;
 }
 
@@ -839,15 +848,15 @@ static int GamePage(Gfx* g, Entry& e, const std::string& configDir, const KeyVal
         };
         bool hasAuto = IsFile(StateFile(configDir, e.Path, 0));
         if (hasAuto)
-            add("Continuer", FileDate(StateFile(configDir, e.Path, 0)), 0, [&](int, bool act) { if (act) result = 0; });
-        add(hasAuto ? "Recommencer (sans charger d'état)" : "Jouer", "", -1, [&](int, bool act) { if (act) result = -1; });
+            add(T("game.continue"), FileDate(StateFile(configDir, e.Path, 0)), 0, [&](int, bool act) { if (act) result = 0; });
+        add(T(hasAuto ? "game.restart" : "game.play"), "", -1, [&](int, bool act) { if (act) result = -1; });
         for (int s = 1; s <= 4; s++)
         {
             std::string f = StateFile(configDir, e.Path, s);
-            if (IsFile(f)) add("Charger l'état " + std::to_string(s), FileDate(f), s, [&, s](int, bool act) { if (act) result = s; });
+            if (IsFile(f)) add(Tf("state.load", {std::to_string(s)}), FileDate(f), s, [&, s](int, bool act) { if (act) result = s; });
         }
-        add("Réglages de ce jeu", e.HasGameSettings ? "propres" : "généraux", -1, [&](int, bool act) { if (act) GameSettings(g, e, configDir, general); });
-        add("Favori", e.Favorite ? "oui" : "non", -1, [&](int, bool) {
+        add(T("game.settings"), T(e.HasGameSettings ? "game.settings.own" : "game.settings.general"), -1, [&](int, bool act) { if (act) GameSettings(g, e, configDir, general); });
+        add(T("game.favorite"), T(e.Favorite ? "yes" : "no"), -1, [&](int, bool) {
             e.Favorite = !e.Favorite;
             favs.erase(std::remove(favs.begin(), favs.end(), e.Path), favs.end());
             if (e.Favorite) favs.push_back(e.Path);
@@ -856,7 +865,7 @@ static int GamePage(Gfx* g, Entry& e, const std::string& configDir, const KeyVal
             changed = true;
         });
         if (fromRecent)
-            add("Retirer des jeux récents", "", -1, [&](int, bool act) {
+            add(T("game.removerecent"), "", -1, [&](int, bool act) {
                 if (!act) return;
                 std::string rf = configDir + "/recent.txt";
                 std::vector<std::string> paths = ReadRecent(rf);
@@ -865,7 +874,7 @@ static int GamePage(Gfx* g, Entry& e, const std::string& configDir, const KeyVal
                 changed = true;
                 result = -3;
             });
-        add("Retour", "", -1, [&](int, bool act) { if (act) result = -3; });
+        add(T("back"), "", -1, [&](int, bool act) { if (act) result = -3; });
 
         GfxClear(g);
         Fill(g, 0, 0, 1280, 720, 35, 38, 44);
@@ -889,21 +898,21 @@ static int GamePage(Gfx* g, Entry& e, const std::string& configDir, const KeyVal
         if (shown >= 0 && ReadThumb(thumb, px, tw, th))
         {
             DrawImage(g, thumb + FileDate(thumb), px.data(), tw, th, 924, 50, 256, 384, true);
-            DrawText(g, (shown ? "État " + std::to_string(shown) : std::string("État automatique")) + "  " + FileDate(thumb), 1052, 446, TextDim, Small, 380, 1);
+            DrawText(g, (shown ? Tf("state.name", {std::to_string(shown)}) : T("state.auto")) + "  " + FileDate(thumb), 1052, 446, TextDim, Small, 380, 1);
         }
         else
         {
             Fill(g, 924, 50, 256, 384, 46, 50, 58);
-            DrawWrapped(g, shown >= 0 ? "Pas d'image pour cet état (sauvé par une ancienne version)" : "Aucun état sauvegardé", 944, 220, 216, TextDim, Small, 3);
+            DrawWrapped(g, T(shown >= 0 ? "state.oldnoimage" : "state.nothing"), 944, 220, 216, TextDim, Small, 3);
         }
-        DrawHints(g, {UI_A " Valider", UI_X " Favori", UI_Y " Réglages", UI_B " Retour"});
+        DrawHints(g, {T("hint.ok"), T("hint.favorite"), T("hint.settings"), T("hint.back")});
         GfxPresent(g);
         Trim();
 
         Input in;
         if (!Poll(in, 100)) continue;
         if (in.Button == BtnB) result = -3;
-        else if (in.Button == BtnX) { for (size_t i = 0; i < items.size(); i++) if (items[i].Label == "Favori") items[i].Do(0, true); }
+        else if (in.Button == BtnX) { for (size_t i = 0; i < items.size(); i++) if (items[i].Label == T("game.favorite")) items[i].Do(0, true); }
         else if (in.Button == BtnY) GameSettings(g, e, configDir, general);
         else ListInput(items, st, in, 30, 226, 760, 7, 56);
     }
@@ -949,15 +958,14 @@ static std::string Welcome(Gfx* g, bool& browse, bool hideFound)
     {
         std::vector<Item> items;
         for (auto& f : found)
-            items.push_back({f.first, std::to_string(f.second) + (f.second > 1 ? " jeux" : " jeu"), [&, p = f.first](int, bool act) { if (act) chosen = p; }});
-        items.push_back({"Chercher le dossier dans la carte SD", "", [&](int, bool act) { if (act) browse = true; }});
-        items.push_back({"Plus tard", "", [&](int, bool act) { if (act) later = true; }});
-        DrawFrame(g, "Bienvenue dans Honeydew", {UI_A " Choisir", UI_B " Plus tard"});
-        int y = 110 + DrawWrapped(g, "Pour jouer, copiez vos propres jeux (fichiers .nds) sur la carte SD, par exemple dans le dossier sdmc:/roms/nds. "
-                                     "Honeydew ne contient aucun jeu et n'en fournit pas.", 60, 110, 1160, Text, Normal);
+            items.push_back({f.first, Tf(f.second > 1 ? "count.games" : "count.game", {std::to_string(f.second)}), [&, p = f.first](int, bool act) { if (act) chosen = p; }});
+        items.push_back({T("welcome.search"), "", [&](int, bool act) { if (act) browse = true; }});
+        items.push_back({T("welcome.later"), "", [&](int, bool act) { if (act) later = true; }});
+        DrawFrame(g, T("welcome.title"), {T("hint.choose"), T("hint.later")});
+        int y = 110 + DrawWrapped(g, T("welcome.intro"), 60, 110, 1160, Text, Normal);
         y += 14;
-        if (!found.empty()) y += DrawWrapped(g, "Des jeux ont été trouvés. Choisissez le dossier de votre bibliothèque :", 60, y, 1160, TextDim, Normal) + 10;
-        else y += DrawWrapped(g, "Aucun jeu trouvé dans les dossiers habituels : cherchez le dossier qui contient vos jeux.", 60, y, 1160, TextDim, Normal) + 10;
+        if (!found.empty()) y += DrawWrapped(g, T("welcome.found"), 60, y, 1160, TextDim, Normal) + 10;
+        else y += DrawWrapped(g, T("welcome.notfound"), 60, y, 1160, TextDim, Normal) + 10;
         DrawList(g, items, st, 60, y, 1160, std::min(6, (int)((640 - y) / 58)), 58);
         GfxPresent(g);
         Trim();
@@ -973,6 +981,7 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
 {
     const std::string recentFile = configDir + "/recent.txt", homeFile = configDir + "/home.txt", uiFile = configDir + "/ui.txt";
     KeyValues home = ReadKeyValues(homeFile);
+    I18n::Select(ReadKeyValues(uiFile)["lang"]);
     std::string dir = home.count("dir") && !home["dir"].empty() ? home["dir"] : startDir;
     struct stat st0;
     if (stat(dir.c_str(), &st0) != 0) dir = startDir;
@@ -1000,7 +1009,7 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
         // first scan of a big folder: say so (titles are read from every ROM once, then cached)
         GfxClear(g);
         Fill(g, 0, 0, 1280, 720, 35, 38, 44);
-        DrawText(g, "Lecture de la bibliothèque...", 640, 340, TextDim, Normal, 0, 1);
+        DrawText(g, T("library.reading"), 640, 340, TextDim, Normal, 0, 1);
         GfxPresent(g);
         library = BuildLibrary(libDirs, configDir, favs);
     };
@@ -1027,11 +1036,12 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
     const int AddX = 830, AddY = 560, AddW = 400, AddH = 64;
     KeyValues general = ReadKeyValues(uiFile);
     std::string note;
-    static const char* tabs[] = {"Récents", "Bibliothèque", "Fichiers", "Réglages", "Aide"};
 
     while (appletMainLoop())
     {
         g->Rot = general.count("menurot") ? atoi(general["menurot"].c_str()) : 0;
+        TouchRot = g->Rot;
+        const std::string tabs[TabCount] = {T("tab.recent"), T("tab.library"), T("tab.files"), T("tab.settings"), T("tab.help")};
         
         bool gameTab = tab == TabRecent || tab == TabLibrary || tab == TabFiles;
         std::vector<Entry>& list = tab == TabRecent ? recent : tab == TabLibrary ? library : files;
@@ -1042,17 +1052,18 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
         std::vector<std::string> hints;
         if (gameTab && sel)
         {
-            hints.push_back(sel->Dir ? UI_A " Ouvrir" : UI_A " Choisir");
-            if (!sel->Dir) hints.push_back(UI_X " Favori");
+            hints.push_back(T(sel->Dir ? "hint.open" : "hint.choose"));
+            if (!sel->Dir) hints.push_back(T("hint.favorite"));
         }
-        if (tab == TabFiles) hints.push_back(UI_Y " Ajouter le dossier");
-        if (tab == TabFiles && dir.size() > 6) hints.push_back(UI_B " Parent");
-        if (tab == TabSettings) hints.push_back(UI_A " / " UI_DPAD_LR " Changer");
-        hints.push_back(UI_L " " UI_R " Onglet");
-        hints.push_back(UI_PLUS " Quitter");
+        if (tab == TabFiles) hints.push_back(T("hint.addfolder"));
+        if (tab == TabFiles && dir.size() > 6) hints.push_back(T("hint.parent"));
+        if (tab == TabSettings) hints.push_back(T("hint.change"));
+        hints.push_back(T("hint.tab"));
+        hints.push_back(T("hint.quit"));
 
         GfxClear(g);
         Fill(g, 0, 0, 1280, 720, 35, 38, 44);
+        DrawText(g, "build " BUILD_STAMP, 44, 2, TextDim, Small);   // which build is being tested
         DrawText(g, "Honeydew", 44, 26, Text, Big);
         DrawText(g, version, 44 + TextWidth("Honeydew", Big) + 10, 40, TextDim, Small);
         int tx = 1250;
@@ -1085,50 +1096,69 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
         if (gameTab)
         {
             if (list.empty())
-                DrawWrapped(g, tab == TabRecent ? "Aucun jeu lancé récemment." :
-                               tab == TabLibrary ? (libDirs.empty() ? "La bibliothèque est vide : dans l'onglet « Fichiers », ouvrez le dossier de vos jeux et appuyez sur " UI_Y " (ou touchez « Ajouter ce dossier »)." : "Aucun jeu (.nds) dans les dossiers de la bibliothèque.")
-                               : "Aucun jeu (.nds) dans ce dossier.", 80, 140, 1100, TextDim, Normal);
+                DrawWrapped(g, T(tab == TabRecent ? "empty.recent" : tab == TabLibrary ? (libDirs.empty() ? "empty.nolibrary" : "empty.library") : "empty.folder"),
+                            80, 140, 1100, TextDim, Normal);
             if (grid) DrawGrid(g, list, st, configDir);
             else
             {
                 DrawGameList(g, list, st, configDir);
                 DrawDetails(g, sel, configDir);
             }
-            footer = tab == TabFiles ? dir : tab == TabLibrary ? std::to_string(library.size()) + " jeu(x)" : std::to_string(recent.size()) + " jeu(x) récent(s)";
+            footer = tab == TabFiles ? dir : tab == TabLibrary ? Tf("footer.library", {std::to_string(library.size())}) : Tf("footer.recent", {std::to_string(recent.size())});
         }
         else if (tab == TabSettings)
         {
-            auto save = [&]() { note = WriteKeyValues(uiFile, general) ? "Enregistré : réglages de tous les jeux sans réglages propres." : "Impossible d'écrire " + uiFile; };
-            Item h; h.Label = "Bibliothèque"; h.Header = true; settingItems.push_back(h);
-                        settingItems.push_back({"Présentation", gridView ? "grille" : "liste", [&](int, bool) { gridView = !gridView; saveHome(); }});
-            settingItems.push_back({"Orientation du menu", g->Rot == 1 ? "90°" : g->Rot == 3 ? "270°" : "normale", [&, save](int, bool) {
+            auto save = [&]() { note = WriteKeyValues(uiFile, general) ? T("settings.saved") : Tf("write.fail", {uiFile}); };
+            Item h; h.Label = T("header.library"); h.Header = true; settingItems.push_back(h);
+                        settingItems.push_back({T("settings.view"), T(gridView ? "view.grid" : "view.list"), [&](int, bool) { gridView = !gridView; saveHome(); }});
+            settingItems.push_back({T("settings.menurot"), g->Rot == 1 ? "90°" : g->Rot == 3 ? "270°" : T("rotation.normal"), [&, save](int, bool) {
                 int next = g->Rot == 0 ? 1 : g->Rot == 1 ? 3 : 0;   // 0 -> 1 -> 3 -> 0
                 general["menurot"] = std::to_string(next);
                 save();
             }});
+            {
+                // language: automatic (the one of the console), then every file of romfs:/lang
+                std::string cur = general.count("lang") ? general["lang"] : "auto";
+                std::string shown;
+                for (const I18n::Language& l : I18n::Languages()) if (l.Code == I18n::Current()) shown = l.Name;
+                if (cur == "auto") shown = Tf("language.auto", {shown});
+                settingItems.push_back({T("settings.language"), shown, [&, save, cur](int step, bool) {
+                    std::vector<std::string> codes = {"auto"};
+                    for (const I18n::Language& l : I18n::Languages()) codes.push_back(l.Code);
+                    int n = (int)codes.size(), idx = 0;
+                    for (int i = 0; i < n; i++) if (codes[i] == cur) idx = i;
+                    general["lang"] = codes[(idx + (step < 0 ? n - 1 : 1)) % n];
+                    I18n::Select(general["lang"]);
+                    save();
+                    // titles and folder names depend on the language
+                    loadRecent();
+                    loadLibrary();
+                    files = ListDir(dir);
+                }});
+            }
             for (size_t i = 0; i < libDirs.size(); i++)
-                settingItems.push_back({libDirs[i], "retirer", [&, i](int, bool act) {
+                settingItems.push_back({libDirs[i], T("settings.remove"), [&, i](int, bool act) {
                     if (!act) return;
                     libDirs.erase(libDirs.begin() + i);
                     saveHome();
                     loadLibrary();
-                    note = "Dossier retiré de la bibliothèque.";
+                    note = T("settings.removed");
                 }});
             for (Item& it : SettingItems(general, nullptr, true, save)) settingItems.push_back(it);
             {
-                Item ch; ch.Label = "Commandes"; ch.Header = true; settingItems.push_back(ch);
+                Item ch; ch.Label = T("header.controls"); ch.Header = true; settingItems.push_back(ch);
                 std::vector<ControlProfile> profiles = LoadProfiles(configDir);
                 std::string cur = general.count("controls") ? general["controls"] : "standard";
-                settingItems.push_back({"Profil par défaut", ProfileName(profiles, cur), [&, profiles, cur](int dir, bool) {
+                settingItems.push_back({T("settings.defaultprofile"), ProfileName(profiles, cur), [&, save, profiles, cur](int dir, bool) {
                     int n = (int)profiles.size(), idx = 0;
                     for (int i = 0; i < n; i++) if (profiles[i].Id == cur) idx = i;
                     general["controls"] = profiles[(idx + (dir < 0 ? n - 1 : 1)) % n].Id;
                     save();
                 }});
-                settingItems.push_back({"Modifier les profils de commandes", "", [&](int, bool act) { if (act) ProfilesPage(g, configDir); }});
+                settingItems.push_back({T("settings.editprofiles"), "", [&](int, bool act) { if (act) ProfilesPage(g, configDir); }});
             }
             DrawList(g, settingItems, settingsSt, ListX, ListY, 1200, 9, 58);
-            footer = note.empty() ? "Un jeu peut avoir ses propres réglages : sa page, puis « Réglages de ce jeu »" : note;
+            footer = note.empty() ? T("settings.footer") : note;
         }
         else
             DrawHelp(g);
@@ -1138,7 +1168,7 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
         {
             bool in_ = std::find(libDirs.begin(), libDirs.end(), dir) != libDirs.end();
             Fill(g, AddX, AddY, AddW, AddH, in_ ? 45 : 0, in_ ? 52 : 120, in_ ? 60 : 150);
-            DrawText(g, in_ ? "Déjà dans la bibliothèque" : "Ajouter ce dossier", AddX + AddW / 2, AddY + 18, Text, Normal, AddW - 20, 1);
+            DrawText(g, T(in_ ? "folder.added" : "folder.add"), AddX + AddW / 2, AddY + 18, Text, Normal, AddW - 20, 1);
         }
         long fadeMs = (long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - openedAt).count();
         if (fadeMs < 250) { Fill(g, 0, 0, 1280, 720, 35, 38, 44, (int)(255 - fadeMs * 255 / 250)); animating = true; }

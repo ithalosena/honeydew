@@ -84,6 +84,7 @@ struct Input
     int TouchX = 0, TouchY = 0;
     int DragY = 0;           // finger movement since the last event (scrolling)
 };
+extern int TouchRot;     // rotação aplicada ao toque: 0, 1 (90°) ou 3 (270°)
 // waits up to timeoutMs for an input; false if nothing happened (redraw anyway: animations)
 bool Poll(Input& in, int timeoutMs = 50);
 

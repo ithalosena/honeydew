@@ -54,19 +54,19 @@ std::string DisplayOptions::Write() const
 
 const char* LayoutName(int layout)
 {
-    static const char* names[] = {"verticale", "horizontale", "hybride"};
+    static const char* names[] = {"layout.vertical", "layout.horizontal", "layout.hybrid"};
     return names[std::clamp(layout, 0, 2)];
 }
 
 const char* SizingName(int sizing)
 {
-    static const char* names[] = {"égale", "haut plus grand", "bas plus grand", "haut seul", "bas seul"};
+    static const char* names[] = {"sizing.even", "sizing.top", "sizing.bottom", "sizing.toponly", "sizing.bottomonly"};
     return names[std::clamp(sizing, 0, 4)];
 }
 
 const char* RotationName(int rotation)
 {
-    return rotation == 1 ? "livre (90°)" : rotation == 3 ? "livre (270°)" : "normale";
+    return rotation == 1 ? "rotation.book90" : rotation == 3 ? "rotation.book270" : "rotation.normal";
 }
 
 void SwitchLayout::Setup(const DisplayOptions& o, bool topOnly, int width, int height)

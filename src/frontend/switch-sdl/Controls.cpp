@@ -114,20 +114,20 @@ std::string AutoProfileFor(const std::string& title)
 
 const char* DsKeyName(int k)
 {
-    static const char* n[DsKeyCount] = {"A", "B", "Select", "Start", "Droite", "Gauche", "Haut", "Bas", "R", "L", "X", "Y"};
+    static const char* n[DsKeyCount] = {"A", "B", "Select", "Start", "dir.right", "dir.left", "dir.up", "dir.down", "R", "L", "X", "Y"};
     return k >= 0 && k < DsKeyCount ? n[k] : "?";
 }
 
 const char* SwButtonName(int b)
 {
-    static const char* n[SwButtonCount] = {"", "", "", "", " (clic)", " (clic)", "", "",
+    static const char* n[SwButtonCount] = {"", "", "", "", "", "", "", "",
                                            "", "", "", "", "", "", "", ""};
-    return b >= 0 && b < SwButtonCount ? n[b] : "aucun";
+    return b >= 0 && b < SwButtonCount ? n[b] : "";
 }
 
 const char* RightStickName(int m)
 {
-    static const char* n[RightModeCount] = {"rien", "curseur (" "" " clic pour toucher)", "stylet direct", "visée (glisser)"};
+    static const char* n[RightModeCount] = {"stick.none", "stick.cursor", "stick.stylus", "stick.aim"};
     return n[std::clamp(m, 0, RightModeCount - 1)];
 }
 

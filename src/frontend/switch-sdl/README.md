@@ -86,7 +86,8 @@ Then press A on a ROM in Sphaira's file browser and choose "Honeydew". Tested wi
 
 ## Build
 devkitPro (devkitA64, libnx, portlibs `switch-sdl2`, `switch-sdl2_ttf`, `switch-freetype`, `switch-harfbuzz`,
-`switch-libpng`, `switch-bzip2`, `switch-zlib`, `switch-lz4`, `switch-mesa`):
+`switch-libpng`, `switch-bzip2`, `switch-zlib`, `switch-lz4`, `switch-mesa`, `switch-jansson`; see
+[LANGUAGES.md](LANGUAGES.md) for the translations):
 ```
 cmake -S . -B build-switch -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/Switch.cmake -DBUILD_SWITCH_SDL=ON -DBUILD_QT_SDL=OFF \
       -DENABLE_OGLRENDERER=ON -DENABLE_OGL_COMPUTE=OFF -DSWITCH_PROFILE=OFF \
