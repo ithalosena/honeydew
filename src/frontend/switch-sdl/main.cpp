@@ -554,7 +554,7 @@ int main(int argc, char** argv)
         FILE* f = fopen((std::string(ConfigDir) + "/ui.txt").c_str(), "w");
         if (!f) return;
         fprintf(f, "%sfilter=%d\nshowfps=%d\nlayoutkeys=%d\n", disp.Write().c_str(), filter, showFps ? 1 : 0, layoutKeys ? 1 : 0);
-        for (const char* k : {"cpu", "threaded", "gpu", "gpuscale", "controls"})
+        for (const char* k : {"cpu", "threaded", "gpu", "gpuscale", "controls", "menurot"})
             if (ui0.count(k)) fprintf(f, "%s=%s\n", k, ui0[k].c_str());
         fclose(f);
         if (gameUiFile.empty()) return;
@@ -587,6 +587,7 @@ int main(int argc, char** argv)
             startDir = stat("sdmc:/roms/nds", &st) == 0 ? "sdmc:/roms/nds" : "sdmc:/";
         }
         HomeChoice choice = RunHome(renderer, ConfigDir, startDir, SWITCH_APP_VERSION);
+        renderer -> Rot = 0; // a rotação do menu nao vale para o jogo
         romPath = choice.Path;
         homeLoadSlot = choice.LoadSlot;
         if (romPath.empty())

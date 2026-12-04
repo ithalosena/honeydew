@@ -159,8 +159,23 @@ void GfxBlendMode(Gfx* g, bool on)
 // position uniforms of an axis-aligned rectangle (program 0 = Prog, 1 = ProgArray)
 static void GfxSetRect(Gfx* g, int prog, const SDL_Rect* r)
 {
-    glUniform3f(g->ULoc[prog][0], (float)r->w, 0.f, (float)r->x);
-    glUniform3f(g->ULoc[prog][6], 0.f, (float)r->h, (float)r->y);
+    float x = (float)r->x, y = (float)r->y, w = (float)r->w, h = (float)r->h;
+    GLint px = g->ULoc[prog][0], py = g->ULoc[prog][6];
+    if (g->Rot == 1)        // 90 graus
+    {
+        glUniform3f(px, 0.f, -h, 1280.f - y);
+        glUniform3f(py, w, 0.f, x);
+    }
+    else if (g->Rot == 3)   // 270 graus
+    {
+        glUniform3f(px, 0.f, h, y);
+        glUniform3f(py, -w, 0.f, 720.f - x);  
+    }
+    else                    // normal
+    {
+        glUniform3f(px, w, 0.f, x);
+        glUniform3f(py, 0.f, h, y);
+    }
 }
 
 // position uniforms of a DS screen (256x192) drawn with a ScreenLayout transform

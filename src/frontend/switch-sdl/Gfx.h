@@ -39,6 +39,9 @@ struct Gfx
     float R = 0, G = 0, B = 0, A = 1;
     bool Blend = false;
     bool Linear = false;
+    int Rot = 0; // 0 = normal, 1 = 90°, 3 = 270°
+    int W() const { return Rot ? 720 : 1280; } // largura da tela, em pixels, após rotação
+    int H() const { return Rot ? 1280 : 720; } // altura da tela, em pixels, após rotação
 };
 
 bool GfxInit(Gfx* g, const std::function<void(const std::string&)>& say);

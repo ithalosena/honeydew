@@ -1031,6 +1031,8 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
 
     while (appletMainLoop())
     {
+        g->Rot = general.count("menurot") ? atoi(general["menurot"].c_str()) : 0;
+        
         bool gameTab = tab == TabRecent || tab == TabLibrary || tab == TabFiles;
         std::vector<Entry>& list = tab == TabRecent ? recent : tab == TabLibrary ? library : files;
         ListState& st = tab == TabRecent ? recentSt : tab == TabLibrary ? libSt : fileSt;
@@ -1098,7 +1100,12 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
         {
             auto save = [&]() { note = WriteKeyValues(uiFile, general) ? "Enregistré : réglages de tous les jeux sans réglages propres." : "Impossible d'écrire " + uiFile; };
             Item h; h.Label = "Bibliothèque"; h.Header = true; settingItems.push_back(h);
-            settingItems.push_back({"Présentation", gridView ? "grille" : "liste", [&](int, bool) { gridView = !gridView; saveHome(); }});
+                        settingItems.push_back({"Présentation", gridView ? "grille" : "liste", [&](int, bool) { gridView = !gridView; saveHome(); }});
+            settingItems.push_back({"Orientation du menu", g->Rot == 1 ? "90°" : g->Rot == 3 ? "270°" : "normale", [&, save](int, bool) {
+                int next = g->Rot == 0 ? 1 : g->Rot == 1 ? 3 : 0;   // 0 -> 1 -> 3 -> 0
+                general["menurot"] = std::to_string(next);
+                save();
+            }});
             for (size_t i = 0; i < libDirs.size(); i++)
                 settingItems.push_back({libDirs[i], "retirer", [&, i](int, bool act) {
                     if (!act) return;
