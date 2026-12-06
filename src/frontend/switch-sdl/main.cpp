@@ -66,6 +66,7 @@
 #include "LaunchArgs.h"
 #include "Layout.h"
 #include "Png.h"
+#include "Portrait.h"
 #include "RomInfo.h"
 #include "Ui.h"
 #include "UiHome.h"
@@ -581,8 +582,6 @@ int main(int argc, char** argv)
             startDir = stat("sdmc:/roms/nds", &st) == 0 ? "sdmc:/roms/nds" : "sdmc:/";
         }
         HomeChoice choice = RunHome(renderer, ConfigDir, startDir, SWITCH_APP_VERSION);
-        renderer -> Rot = 0; // a rotação do menu nao vale para o jogo
-        Ui::TouchRot = 0;
         romPath = choice.Path;
         homeLoadSlot = choice.LoadSlot;
         if (romPath.empty())
@@ -612,6 +611,9 @@ int main(int argc, char** argv)
             if (clkOk) clkrstSetClockRate(&cpuSession, (u32)overclockMHz * 1000000u);
         }
     }
+    // portrait mode: the game uses the same screen positions as the menu (Portrait.h); 0 = landscape, as configured
+    const int orient = Portrait::Orientation(ui0);
+    renderer->Rot = Ui::TouchRot = orient;
     AddRecent(std::string(ConfigDir) + "/recent.txt", romPath);
     Ui::Trim();
     Ui::ForgetIcons();
@@ -816,7 +818,10 @@ int main(int argc, char** argv)
     // screens: see Layout.h. Automatic big screen: while the bottom screen is black (0.5 s), the top screen is shown alone
     SwitchLayout screens;
     BlackScreenHysteresis bottomBlack;
-    auto computeLayout = [&]() { screens.Setup(disp, disp.AutoTop && bottomBlack.Hidden && disp.Sizing < 3); };
+    auto computeLayout = [&]() {
+        if (orient) screens.SetupPortrait(orient, disp.Swap);
+        else screens.Setup(disp, disp.AutoTop && bottomBlack.Hidden && disp.Sizing < 3);
+    };
     computeLayout();
     int blackFramesSec = 0;   // frames with a black bottom screen in the last second (log column blk=)
     int blackRegDiffSec = 0;  // software frames where the register test disagreed with the pixels (log column blkdiff=)
@@ -1145,6 +1150,13 @@ int main(int argc, char** argv)
                 }
                 items.push_back({T("back"), "", [&](int, bool act) { if (act) page = PageMain; }});
             }
+            else if (orient)   // PageDisplay, portrait: fixed positions
+            {
+                items.push_back({T("setting.swap"), onOff(disp.Swap), [&](int, bool) { disp.Swap = !disp.Swap; display(); }});
+                items.push_back({T("setting.filter"), T(filter ? "filter.smooth" : "filter.sharp"), [&](int, bool) { filter ^= 1; makeTexture(); saveUi(); }});
+                items.push_back({T("setting.showfps"), onOff(showFps), [&](int, bool) { showFps = !showFps; saveUi(); }});
+                items.push_back({T("back"), "", [&](int, bool act) { if (act) page = PageMain; }});
+            }
             else   // PageDisplay
             {
                 items.push_back({T("setting.layout"), T(LayoutName(disp.Layout)), [&](int dir, bool) { disp.Layout = (disp.Layout + (dir < 0 ? 2 : 1)) % 3; display(); }});
@@ -1168,6 +1180,43 @@ int main(int argc, char** argv)
                 items.push_back({T("setting.showfps"), onOff(showFps), [&](int, bool) { showFps = !showFps; saveUi(); }});
                 items.push_back({T("setting.layoutkeys.short"), T(layoutKeys ? "on" : "off"), [&](int, bool) { layoutKeys = !layoutKeys; saveUi(); }});
                 items.push_back({T("back"), "", [&](int, bool act) { if (act) page = PageMain; }});
+            }
+            if (orient)
+            {
+                // portrait: the paused game stays in the top screen, the menu covers the bottom one
+                using namespace Portrait;
+                const std::string titles[] = {"Honeydew", T("menu.display"), T("menu.performance"), T("menu.states")};
+                GfxClear(renderer);
+                Ui::DrawScreenFrames(renderer);
+                drawScreens();
+                Ui::Fill(renderer, Margin, BottomY, ScreenW, ScreenH, 35, 38, 44, 242);
+                Ui::DrawText(renderer, titles[page], Width / 2, TitleY, Ui::Text, Ui::Big, ScreenW, 1);
+                if (page == PageStates)
+                {
+                    Ui::Fill(renderer, Margin, TopY, ScreenW, ScreenH, 10, 14, 22, 235);
+                    int sl = pageSt[PageStates].Sel < 8 ? pageSt[PageStates].Sel % 4 + 1 : slot;
+                    std::string tp = statePath(sl) + ".thumb";
+                    std::vector<uint32_t> px;
+                    int tw = 0, th = 0;
+                    if (ReadThumb(tp, px, tw, th))
+                    {
+                        Ui::DrawImage(renderer, tp + FileDate(tp), px.data(), tw, th, Width / 2 - 128, TopY + 30, 256, 384, true);
+                        Ui::DrawText(renderer, Tf("state.name", {std::to_string(sl)}) + "  " + FileDate(tp), Width / 2, TopY + 440, Ui::TextDim, Ui::Small, ScreenW, 1);
+                    }
+                    else
+                        Ui::DrawText(renderer, Tf("state.noimage", {std::to_string(sl)}), Width / 2, TopY + 230, Ui::TextDim, Ui::Small, ScreenW, 1);
+                }
+                Ui::DrawList(renderer, items, pageSt[page], Margin, BottomY, ScreenW, Rows, RowH);
+                if (!note.empty()) Ui::DrawText(renderer, note, Width / 2, NoteY, Ui::AccentText, Ui::Small, ScreenW, 1);
+                Ui::DrawHints(renderer, {T(page == PageMain ? "hint.menumain" : "hint.menusub")});
+                GfxPresent(renderer);
+                Ui::Trim();
+                Ui::Input in;
+                if (!Ui::Poll(in, 200)) continue;
+                if (in.Button == Ui::BtnB) { if (page != PageMain) page = PageMain; else result = 0; }
+                else if (in.Button == Ui::BtnPlus) result = 0;
+                else Ui::ListInput(items, pageSt[page], in, Margin, BottomY, ScreenW, Rows, RowH);
+                continue;
             }
             GfxClear(renderer);
             drawScreens();
@@ -1334,11 +1383,13 @@ int main(int argc, char** argv)
                     {
                         // up: next layout, MINUS: swap the screens (hybrid: which one is big). Not down: ZL + ZR + down
                         // opens the Tesla/Ultrahand overlay menu on many consoles
+                        if (b == 13 && orient) continue;   // portrait: the positions are fixed
                         if (b == 13) disp.Layout = (disp.Layout + 1) % 3;
                         else disp.Swap = !disp.Swap;
                         computeLayout();
                         saveUi();
-                        showNote(I18n::Tf("note.layout", {I18n::T(LayoutName(disp.Layout))}) + (disp.Swap ? I18n::T(disp.Layout == 2 ? "note.bigbottom" : "note.swapped") : std::string()));
+                        if (orient) showNote(I18n::T("setting.swap") + ": " + I18n::T(disp.Swap ? "yes" : "no"));
+                        else showNote(I18n::Tf("note.layout", {I18n::T(LayoutName(disp.Layout))}) + (disp.Swap ? I18n::T(disp.Layout == 2 ? "note.bigbottom" : "note.swapped") : std::string()));
                     }
                     else if (b == 1)
                         running = false;   // ZL + ZR + B: quit (the state is saved in slot 0)
@@ -1427,7 +1478,7 @@ int main(int argc, char** argv)
         }
         else if (top)
             gpuTex = *(GLuint*)top;
-        if (disp.AutoTop && disp.Sizing < 3)
+        if (!orient && disp.AutoTop && disp.Sizing < 3)
         {
             // software frame: exact pixel test; GPU renderer (no read-back): display registers
             bool black = softFrame ? SoftScreenIsBlack((const unsigned int*)bottom) : BottomScreenLooksBlack(*nds);
@@ -1440,17 +1491,19 @@ int main(int argc, char** argv)
                 logAsync("auto big screen: %s (s%d)\n", bottomBlack.Hidden ? "bottom screen black, top screen alone" : "bottom screen back", seconds);
             }
         }
+        if (orient) Ui::DrawScreenFrames(renderer);
         drawScreens();
         if (noteTex.Id && clock::now() < noteUntil)
         {
-            SDL_Rect d {16, 720 - noteTex.H - 8, noteTex.W, noteTex.H};
+            const int nw = std::min(noteTex.W, renderer->W() - 32), nh = noteTex.H * nw / std::max(noteTex.W, 1);
+            SDL_Rect d {16, renderer->H() - nh - 8, nw, nh};
             GfxBlendMode(renderer, true);
             GfxCopy(renderer, &noteTex, nullptr, &d, 2);
             GfxBlendMode(renderer, false);
         }
         if (showFps && fpsTex.Id)
         {
-            SDL_Rect d {1280 - fpsTex.W - 16, 8, fpsTex.W, fpsTex.H};
+            SDL_Rect d {renderer->W() - fpsTex.W - 16, 8, fpsTex.W, fpsTex.H};
             GfxBlendMode(renderer, true);
             GfxCopy(renderer, &fpsTex, nullptr, &d, 2);
             GfxBlendMode(renderer, false);
@@ -1469,6 +1522,7 @@ int main(int argc, char** argv)
             // cross on every copy of the bottom screen (hybrid: small and big): black outline, white (red while touching)
             float hx[kMaxScreenTransforms], hy[kMaxScreenTransforms], hs[kMaxScreenTransforms];
             int n = screens.BottomToScreen((int)cursorX + 0.5f, (int)cursorY + 0.5f, hx, hy, hs);
+            renderer->Rot = 0;   // these positions are already console pixels
             for (int k = 0; k < n; k++)
             {
                 int cx = (int)hx[k], cy = (int)hy[k];
@@ -1479,6 +1533,7 @@ int main(int argc, char** argv)
                 GfxColor(renderer, 255, stickTouchDown ? 60 : 255, stickTouchDown ? 60 : 255, 255);
                 for (const SDL_Rect& r : inner) GfxFill(renderer, &r);
             }
+            renderer->Rot = orient;
         }
         GfxPresent(renderer);
 

@@ -63,9 +63,15 @@ void Trim();
 int DrawText(Gfx* g, const std::string& text, int x, int y, SDL_Color c, FontSize size = Normal, int maxWidth = 0, int align = 0);
 int TextWidth(const std::string& text, FontSize size = Normal);
 // text broken into lines of at most width pixels; returns the height used
-int DrawWrapped(Gfx* g, const std::string& text, int x, int y, int width, SDL_Color c, FontSize size = Normal, int maxLines = 0);
+// align as in DrawText (1: x is the centre of the lines)
+// one line cut to x..x+width, moved offset pixels to the left (names that scroll)
+void DrawScroll(Gfx* g, const std::string& text, int x, int y, SDL_Color c, FontSize size, int width, int offset);
+int DrawWrapped(Gfx* g, const std::string& text, int x, int y, int width, SDL_Color c, FontSize size = Normal, int maxLines = 0, int align = 0);
 
 void Fill(Gfx* g, int x, int y, int w, int h, int r, int gr, int b, int a = 255);
+
+// portrait mode: background and the frames of the two screens
+void DrawScreenFrames(Gfx* g);
 
 // whole screen: background, header with a title, and the hints at the bottom right ("\uE0E0 Jouer" ...)
 void DrawFrame(Gfx* g, const std::string& title, const std::vector<std::string>& hints);

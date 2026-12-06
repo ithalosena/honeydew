@@ -33,6 +33,7 @@
 #include "Controls.h"
 #include "I18n.h"
 #include "Layout.h"
+#include "Portrait.h"
 #include "RomInfo.h"
 #include "Ui.h"
 #include "UiHome.h"
@@ -150,14 +151,20 @@ static void AddSetting(std::vector<Item>& items, KeyValues& kv, const KeyValues*
     }});
 }
 
-static std::vector<Item> SettingItems(KeyValues& kv, const KeyValues* fallback, bool general, const std::function<void()>& changed)
+static std::vector<Item> SettingItems(KeyValues& kv, const KeyValues* fallback, bool general, const std::function<void()>& changed, bool portrait)
 {
     std::vector<Item> items;
     auto header = [&](const char* t) { Item it; it.Label = T(t); it.Header = true; items.push_back(it); };
     header("header.screens");
     AddSetting(items, kv, fallback, "layout", changed);
     bool hybrid = Value(kv, fallback, *FindDef("layout")) == "2";
-    if (hybrid)
+    if (portrait)
+    {
+        // fixed positions: only the order of the screens can be chosen
+        items.pop_back();
+        AddSetting(items, kv, fallback, "swap", changed);
+    }
+    else if (hybrid)
     {
         // hybrid: "swap" chooses the big screen
         const SettingDef* d = FindDef("swap");
@@ -169,10 +176,13 @@ static std::vector<Item> SettingItems(KeyValues& kv, const KeyValues* fallback, 
         AddSetting(items, kv, fallback, "sizing", changed);
         AddSetting(items, kv, fallback, "swap", changed);
     }
-    AddSetting(items, kv, fallback, "rotation", changed);
-    AddSetting(items, kv, fallback, "intscale", changed);
-    AddSetting(items, kv, fallback, "gap", changed);
-    AddSetting(items, kv, fallback, "autotop", changed);
+    if (!portrait)
+    {
+        AddSetting(items, kv, fallback, "rotation", changed);
+        AddSetting(items, kv, fallback, "intscale", changed);
+        AddSetting(items, kv, fallback, "gap", changed);
+        AddSetting(items, kv, fallback, "autotop", changed);
+    }
     header("header.rendering");
     AddSetting(items, kv, fallback, "gpu", changed);
     AddSetting(items, kv, fallback, "gpuscale", changed);
@@ -184,7 +194,7 @@ static std::vector<Item> SettingItems(KeyValues& kv, const KeyValues* fallback, 
         header("header.display");
         AddSetting(items, kv, fallback, "filter", changed);
         AddSetting(items, kv, fallback, "showfps", changed);
-        AddSetting(items, kv, fallback, "layoutkeys", changed);
+        if (!portrait) AddSetting(items, kv, fallback, "layoutkeys", changed);
     }
     return items;
 }
@@ -341,6 +351,45 @@ static void DrawDetails(Gfx* g, Entry* e, const std::string& configDir)
     DrawText(g, s, x, y, e->HasGameSettings ? AccentText : TextDim, Small, w);
 }
 
+// ---- pages made of one list (profiles, settings of a game): in portrait the list is in the bottom screen and the
+// selected row is shown in full in the top screen
+struct ListArea { int X, Y, W, Rows, RowH; };
+static ListArea PageArea(Gfx* g)
+{
+    if (g->Rot) return {Portrait::Margin, Portrait::BottomY, Portrait::ScreenW, Portrait::Rows, Portrait::RowH};
+    return {ListX, ListY, 1200, 9, 58};
+}
+
+static void DrawSelected(Gfx* g, const std::vector<Item>& items, const ListState& st)
+{
+    if (items.empty()) return;
+    const Item& it = items[std::clamp(st.Sel, 0, (int)items.size() - 1)];
+    const int cx = Portrait::Width / 2, w = Portrait::ScreenW - 64;
+    int y = Portrait::TopY + 150;
+    y += DrawWrapped(g, it.Label, cx, y, w, Text, Big, 4, 1) + 24;
+    DrawWrapped(g, it.Value, cx, y, w, AccentText, Normal, 4, 1);
+}
+
+static void DrawNote(Gfx* g, const std::string& text, SDL_Color c, int landscapeWidth)
+{
+    if (g->Rot) DrawWrapped(g, text, Portrait::Width / 2, Portrait::NoteY, Portrait::ScreenW, c, Small, 2, 1);
+    else DrawText(g, text, 60, 666, c, Small, landscapeWidth);
+}
+
+static void DrawPage(Gfx* g, const std::string& title, const std::vector<std::string>& hints, const std::vector<Item>& items, ListState& st)
+{
+    DrawFrame(g, title, hints);
+    const ListArea a = PageArea(g);
+    DrawList(g, items, st, a.X, a.Y, a.W, a.Rows, a.RowH);
+    if (g->Rot) DrawSelected(g, items, st);
+}
+
+static void PageInput(Gfx* g, const std::vector<Item>& items, ListState& st, const Input& in)
+{
+    const ListArea a = PageArea(g);
+    ListInput(items, st, in, a.X, a.Y, a.W, a.Rows, a.RowH);
+}
+
 // settings of one game: <rom>.ui, written with every value (like the in-game menu does)
 // ---- control profiles: built-in ones, overridden or completed by configDir/controls/<id>.txt ----
 static std::vector<ControlProfile> LoadProfiles(const std::string& configDir)
@@ -443,10 +492,9 @@ static void ProfileEditor(Gfx* g, const std::string& configDir, ControlProfile& 
             }});
         items.push_back({T("back"), "", [&](int, bool act) { if (act) done = true; }});
 
-        DrawFrame(g, Tf("profile.title", {ProfileLabel(p)}), capture >= 0 ? std::vector<std::string>{Tf("profile.capturehint", {T(DsKeyName(capture))})}
-                                                       : std::vector<std::string>{T("profile.hint.choose"), T("hint.lrchange"), T("hint.back")});
-        DrawList(g, items, st, ListX, ListY, 1200, 9, 58);
-        DrawText(g, note.empty() ? T("profile.footer") : note, 60, 666, note.empty() ? TextDim : AccentText, Small, 560);
+        DrawPage(g, Tf("profile.title", {ProfileLabel(p)}), capture >= 0 ? std::vector<std::string>{Tf("profile.capturehint", {T(DsKeyName(capture))})}
+                                                      : std::vector<std::string>{T("profile.hint.choose"), T("hint.lrchange"), T("hint.back")}, items, st);
+        DrawNote(g, note.empty() ? T("profile.footer") : note, note.empty() ? TextDim : AccentText, 560);
         GfxPresent(g);
         Trim();
         Input in;
@@ -463,7 +511,7 @@ static void ProfileEditor(Gfx* g, const std::string& configDir, ControlProfile& 
             continue;
         }
         if (in.Button == BtnB) done = true;
-        else ListInput(items, st, in, ListX, ListY, 1200, 9, 58);
+        else PageInput(g, items, st, in);
     }
 }
 
@@ -504,15 +552,14 @@ static void ProfilesPage(Gfx* g, const std::string& configDir)
             ProfileEditor(g, configDir, p, deleted);
         }});
         items.push_back({T("back"), "", [&](int, bool act) { if (act) done = true; }});
-        DrawFrame(g, T("profiles.title"), {T("hint.edit"), T("hint.back")});
-        DrawList(g, items, st, ListX, ListY, 1200, 9, 58);
-        DrawText(g, T("profiles.footer"), 60, 666, TextDim, Small, 700);
+        DrawPage(g, T("profiles.title"), {T("hint.edit"), T("hint.back")}, items, st);
+        DrawNote(g, T("profiles.footer"), TextDim, 700);
         GfxPresent(g);
         Trim();
         Input in;
         if (!Poll(in, 100)) continue;
         if (in.Button == BtnB) done = true;
-        else ListInput(items, st, in, ListX, ListY, 1200, 9, 58);
+        else PageInput(g, items, st, in);
     }
 }
 
@@ -538,7 +585,7 @@ static void GameSettings(Gfx* g, Entry& e, const std::string& configDir, const K
             note = WriteKeyValues(file, out) ? "" : Tf("write.fail", {file});
             e.HasGameSettings = true;
         };
-        std::vector<Item> items = SettingItems(kv, &fallback, false, save);
+        std::vector<Item> items = SettingItems(kv, &fallback, false, save, g->Rot != 0);
         {
             // controls: automatic (built-in profile for known games, else the default one) or one profile
             std::vector<ControlProfile> profiles = LoadProfiles(configDir);
@@ -566,16 +613,15 @@ static void GameSettings(Gfx* g, Entry& e, const std::string& configDir, const K
         };
         items.push_back(reset);
 
-        DrawFrame(g, Tf("gamesettings.title", {e.Info->Title}), {T("hint.change"), T("hint.back")});
-        DrawList(g, items, st, ListX, ListY, 1200, 9, 58);
-        if (!note.empty()) DrawText(g, note, 60, 666, Warn, Small, 700);
-        else DrawText(g, T(e.HasGameSettings ? "details.ownsettings" : "gamesettings.follows"), 60, 666, TextDim, Small, 700);
+        DrawPage(g, Tf("gamesettings.title", {e.Info->Title}), {T("hint.change"), T("hint.back")}, items, st);
+        if (!note.empty()) DrawNote(g, note, Warn, 700);
+        else DrawNote(g, T(e.HasGameSettings ? "details.ownsettings" : "gamesettings.follows"), TextDim, 700);
         GfxPresent(g);
         Trim();
         Input in;
         if (!Poll(in, 100)) continue;
         if (in.Button == BtnB) done = true;
-        else ListInput(items, st, in, ListX, ListY, 1200, 9, 58);
+        else PageInput(g, items, st, in);
     }
 }
 
@@ -812,6 +858,23 @@ static void DrawGrid(Gfx* g, std::vector<Entry>& list, ListState& st, const std:
     }
 }
 
+// the banner of a game has one to three lines (RomInfo: the first is Title, the others are Subtitle joined by " - "):
+// with three, the first two are the name and the last the publisher
+static std::string FullName(const std::string& title, const std::string& subtitle)
+{
+    const size_t last = subtitle.rfind(" - ");
+    if (last == std::string::npos) return title;
+    std::string middle = subtitle.substr(0, last);
+    for (size_t p = middle.find(" - "); p != std::string::npos; p = middle.find(" - ", p)) middle.replace(p, 3, " ");
+    return title + " " + middle;
+}
+
+static std::string Publisher(const std::string& subtitle)
+{
+    const size_t last = subtitle.rfind(" - ");
+    return last == std::string::npos ? subtitle : subtitle.substr(last + 3);
+}
+
 // ---- game page: continue, start without a state, states 1-4 (with their screenshot), settings, favourite ----
 static std::string StateFile(const std::string& configDir, const std::string& rom, int slot)
 {
@@ -828,6 +891,13 @@ std::string FileDate(const std::string& path)
     if (!tm) return "";
     strftime(buf, sizeof(buf), T("format.date").c_str(), tm);
     return buf;
+}
+
+// icon of a game (nearest neighbour: sharp pixels), a grey square if the ROM has none
+static void DrawBigIcon(Gfx* g, Entry& e, int x, int y, int size)
+{
+    if (e.Info->HasIcon) DrawIcon(g, e.Path, e.Info->Icon, x, y, size);
+    else Fill(g, x, y, size, size, 60, 65, 74);
 }
 
 // returns the state to load (-1 none, 0..4) or -3 to go back; favourite / recent changes are applied to the files
@@ -847,9 +917,11 @@ static int GamePage(Gfx* g, Entry& e, const std::string& configDir, const KeyVal
             itemSlot.push_back(slot);
         };
         bool hasAuto = IsFile(StateFile(configDir, e.Path, 0));
+        // portrait: A already plays from the library, so "play" comes first and continuing is a choice made here
+        if (g->Rot) add(T("game.play"), "", -1, [&](int, bool act) { if (act) result = -1; });
         if (hasAuto)
-            add(T("game.continue"), FileDate(StateFile(configDir, e.Path, 0)), 0, [&](int, bool act) { if (act) result = 0; });
-        add(T(hasAuto ? "game.restart" : "game.play"), "", -1, [&](int, bool act) { if (act) result = -1; });
+            add(T(g->Rot ? "game.continueauto" : "game.continue"), FileDate(StateFile(configDir, e.Path, 0)), 0, [&](int, bool act) { if (act) result = 0; });
+        if (!g->Rot) add(T(hasAuto ? "game.restart" : "game.play"), "", -1, [&](int, bool act) { if (act) result = -1; });
         for (int s = 1; s <= 4; s++)
         {
             std::string f = StateFile(configDir, e.Path, s);
@@ -875,6 +947,38 @@ static int GamePage(Gfx* g, Entry& e, const std::string& configDir, const KeyVal
                 result = -3;
             });
         add(T("back"), "", -1, [&](int, bool act) { if (act) result = -3; });
+
+        if (g->Rot)
+        {
+            const std::vector<std::string> hints = {T("hint.ok"), T("hint.favorite"), T("hint.settings"), T("hint.back")};
+            DrawFrame(g, FullName(e.Info->Title, e.Info->Subtitle), hints);
+            DrawList(g, items, st, Portrait::Margin, Portrait::BottomY, Portrait::ScreenW, Portrait::Rows, Portrait::RowH);
+            // top screen: the picture of the selected state, else the icon of the game
+            const int slot = itemSlot[std::clamp(st.Sel, 0, (int)itemSlot.size() - 1)];
+            const int cx = Portrait::Width / 2;
+            std::vector<uint32_t> px;
+            int tw = 0, th = 0;
+            std::string thumb = slot >= 0 ? StateFile(configDir, e.Path, slot) + ".thumb" : "";
+            if (slot >= 0 && ReadThumb(thumb, px, tw, th))
+            {
+                DrawImage(g, thumb + FileDate(thumb), px.data(), tw, th, cx - 128, Portrait::TopY + 30, 256, 384, true);
+                DrawText(g, (slot ? Tf("state.name", {std::to_string(slot)}) : T("state.auto")) + "  " + FileDate(thumb), cx, Portrait::TopY + 440, TextDim, Small, Portrait::ScreenW - 32, 1);
+            }
+            else
+            {
+                DrawBigIcon(g, e, cx - 96, Portrait::TopY + 90, 192);
+                DrawWrapped(g, slot >= 0 ? T("state.oldnoimage") : e.Info->FileName, cx, Portrait::TopY + 330, Portrait::ScreenW - 48, TextDim, Small, 3, 1);
+            }
+            GfxPresent(g);
+            Trim();
+            Input in;
+            if (!Poll(in, 100)) continue;
+            if (in.Button == BtnB) result = -3;
+            else if (in.Button == BtnX) { for (size_t i = 0; i < items.size(); i++) if (items[i].Label == T("game.favorite")) items[i].Do(0, true); }
+            else if (in.Button == BtnY) GameSettings(g, e, configDir, general);
+            else ListInput(items, st, in, Portrait::Margin, Portrait::BottomY, Portrait::ScreenW, Portrait::Rows, Portrait::RowH);
+            continue;
+        }
 
         GfxClear(g);
         Fill(g, 0, 0, 1280, 720, 35, 38, 44);
@@ -962,19 +1066,124 @@ static std::string Welcome(Gfx* g, bool& browse, bool hideFound)
         items.push_back({T("welcome.search"), "", [&](int, bool act) { if (act) browse = true; }});
         items.push_back({T("welcome.later"), "", [&](int, bool act) { if (act) later = true; }});
         DrawFrame(g, T("welcome.title"), {T("hint.choose"), T("hint.later")});
-        int y = 110 + DrawWrapped(g, T("welcome.intro"), 60, 110, 1160, Text, Normal);
+        // portrait: the explanation in the top screen, the folders in the bottom one
+        const int tx = g->Rot ? Portrait::Margin + 20 : 60, tw = g->Rot ? Portrait::ScreenW - 40 : 1160;
+        int y = g->Rot ? Portrait::TopY + 20 : 110;
+        y += DrawWrapped(g, T("welcome.intro"), tx, y, tw, Text, Normal);
         y += 14;
-        if (!found.empty()) y += DrawWrapped(g, T("welcome.found"), 60, y, 1160, TextDim, Normal) + 10;
-        else y += DrawWrapped(g, T("welcome.notfound"), 60, y, 1160, TextDim, Normal) + 10;
-        DrawList(g, items, st, 60, y, 1160, std::min(6, (int)((640 - y) / 58)), 58);
+        if (!found.empty()) y += DrawWrapped(g, T("welcome.found"), tx, y, tw, TextDim, Normal) + 10;
+        else y += DrawWrapped(g, T("welcome.notfound"), tx, y, tw, TextDim, Normal) + 10;
+        const ListArea a = g->Rot ? PageArea(g) : ListArea {60, y, 1160, std::min(6, (int)((640 - y) / 58)), 58};
+        DrawList(g, items, st, a.X, a.Y, a.W, a.Rows, a.RowH);
         GfxPresent(g);
         Trim();
         Input in;
         if (!Poll(in, 100)) continue;
         if (in.Button == BtnB || in.Button == BtnPlus) later = true;
-        else ListInput(items, st, in, 60, y, 1160, std::min(6, (int)((640 - y) / 58)), 58);
+        else ListInput(items, st, in, a.X, a.Y, a.W, a.Rows, a.RowH);
     }
     return chosen;
+}
+
+// ---- portrait home screen: highlighted game in the top screen, list in the bottom screen ----
+// a name too long for its row: waits 1 s, scrolls to its end, waits 1.5 s and starts again
+static void DrawMarquee(Gfx* g, const std::string& key, const std::string& text, int x, int y, int width, bool& moving)
+{
+    const int over = TextWidth(text, Normal) - width;
+    if (over <= 0) { DrawText(g, text, x, y, Text, Normal); return; }
+    static std::string current;
+    static Uint32 since = 0;
+    if (current != key) { current = key; since = SDL_GetTicks(); }
+    const int speed = 80;                                    // pixels per second
+    const int travel = over * 1000 / speed;                  // ms
+    const int t = (int)((SDL_GetTicks() - since) % (Uint32)(1000 + travel + 1500));
+    const int offset = t < 1000 ? 0 : std::min((t - 1000) * speed / 1000, over);
+    DrawScroll(g, text, x, y, Text, Normal, width, offset);
+    moving = true;
+}
+
+static void DrawPortraitList(Gfx* g, std::vector<Entry>& list, ListState& st, const std::string& configDir, bool& moving)
+{
+    using namespace Portrait;
+    int n = (int)list.size();
+    st.Sel = std::clamp(st.Sel, 0, std::max(n - 1, 0));
+    if (st.Sel < st.Top) st.Top = st.Sel;
+    if (st.Sel >= st.Top + Portrait::Rows) st.Top = st.Sel - Portrait::Rows + 1;
+    st.Top = std::clamp(st.Top, 0, std::max(n - Portrait::Rows, 0));
+    for (int i = 0; i < Portrait::Rows && st.Top + i < n; i++)
+    {
+        Entry& e = list[st.Top + i];
+        int y = BottomY + i * Portrait::RowH;
+        if (st.Top + i == st.Sel)
+        {
+            Fill(g, Margin, y, ScreenW, Portrait::RowH, 0, 200, 235);
+            Fill(g, Margin + 3, y + 3, ScreenW - 6, Portrait::RowH - 6, 50, 56, 66);
+        }
+        else
+            Fill(g, Margin + 16, y + Portrait::RowH - 1, ScreenW - 32, 1, 60, 65, 74);
+        const int ty = y + (Portrait::RowH - 36) / 2;
+        if (e.Dir)
+        {
+            DrawFolderIcon(g, Margin + 10, y + 4, e.Up);
+            DrawText(g, e.Name, Margin + 88, ty, Text, Normal, ScreenW - 108);
+            continue;
+        }
+        LoadInfo(e, configDir);
+        DrawBigIcon(g, e, Margin + 18, y + 12, 48);
+        const std::string name = FullName(e.Info->Title, e.Info->Subtitle);
+        if (st.Top + i == st.Sel) DrawMarquee(g, e.Path, name, Margin + 88, ty, ScreenW - 140, moving);
+        else DrawText(g, name, Margin + 88, ty, Text, Normal, ScreenW - 140);
+        if (e.Favorite) DrawStar(g, Margin + ScreenW - 38, y + 26);
+    }
+    if (n > Portrait::Rows)
+    {
+        Fill(g, Margin + ScreenW + 10, BottomY, 4, ScreenH, 60, 65, 74);
+        Fill(g, Margin + ScreenW + 10, BottomY + ScreenH * st.Top / n, 4, std::max(ScreenH * Portrait::Rows / n, 20), 150, 158, 170);
+    }
+}
+
+static void DrawHighlight(Gfx* g, Entry& e, const std::string& configDir, int y)
+{
+    LoadInfo(e, configDir);
+    const int cx = Portrait::Width / 2, w = Portrait::ScreenW - 48;
+    DrawBigIcon(g, e, cx - 96, y, 192);
+    int ty = y + 214;
+    ty += DrawWrapped(g, FullName(e.Info->Title, e.Info->Subtitle), cx, ty, w, Text, Big, 3, 1) + 8;
+    DrawWrapped(g, Publisher(e.Info->Subtitle), cx, ty, w, TextDim, Small, 1, 1);
+    if (e.Favorite) DrawStar(g, Portrait::Margin + Portrait::ScreenW - 40, Portrait::TopY + 18);
+}
+
+// the file browser's top screen: what is selected, the folder, and the button that adds it to the library
+static const int PAddY = Portrait::TopY + 400, PAddH = 68;
+static void DrawFilesTop(Gfx* g, Entry* sel, const std::string& dir, bool inLibrary, const std::string& configDir)
+{
+    const int cx = Portrait::Width / 2;
+    if (sel && !sel->Dir)
+    {
+        LoadInfo(*sel, configDir);
+        DrawBigIcon(g, *sel, cx - 96, Portrait::TopY + 30, 192);
+        DrawWrapped(g, FullName(sel->Info->Title, sel->Info->Subtitle), cx, Portrait::TopY + 244, Portrait::ScreenW - 48, Text, Normal, 2, 1);
+    }
+    else
+        DrawFolderIcon(g, cx - 32, Portrait::TopY + 130, sel && sel->Up);
+    DrawText(g, dir, cx, Portrait::TopY + 354, TextDim, Small, Portrait::ScreenW - 32, 1);
+    Fill(g, cx - 240, PAddY, 480, PAddH, inLibrary ? 45 : 0, inLibrary ? 52 : 120, inLibrary ? 60 : 150);
+    DrawText(g, T(inLibrary ? "folder.added" : "folder.add"), cx, PAddY + 18, Text, Normal, 460, 1);
+}
+
+// help: half of the lines in each screen
+static void DrawHelpPortrait(Gfx* g)
+{
+    // no "next layout": portrait has one arrangement
+    static const char* const lines[][2] = {{"help.buttons", "help.buttons"}, {"help.touch", "help.touch"}, {"help.stylus", "help.stylus"},
+                                           {"help.menu", "help.menu"}, {"help.state", "help.state"}, {"help.slot", "help.slot"},
+                                           {"help.swap", "help.swap.portrait"}, {"help.quit", "help.quit"}, {"help.reset", "help.reset"}};
+    for (int i = 0; i < 9; i++)
+    {
+        int y = (i < 5 ? Portrait::TopY : Portrait::BottomY) + 8 + (i % 5) * 96;
+        DrawText(g, T(std::string(lines[i][0]) + ".keys"), Portrait::Margin + 16, y, AccentText, Small, Portrait::ScreenW - 32);
+        DrawWrapped(g, T(lines[i][1]), Portrait::Margin + 16, y + 28, Portrait::ScreenW - 32, Text, Small, 2);
+    }
 }
 
 HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& startDir, const std::string& version)
@@ -982,6 +1191,7 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
     const std::string recentFile = configDir + "/recent.txt", homeFile = configDir + "/home.txt", uiFile = configDir + "/ui.txt";
     KeyValues home = ReadKeyValues(homeFile);
     I18n::Select(ReadKeyValues(uiFile)["lang"]);
+    g->Rot = TouchRot = Portrait::Orientation(ReadKeyValues(uiFile));
     std::string dir = home.count("dir") && !home["dir"].empty() ? home["dir"] : startDir;
     struct stat st0;
     if (stat(dir.c_str(), &st0) != 0) dir = startDir;
@@ -1008,8 +1218,8 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
     auto loadLibrary = [&]() {
         // first scan of a big folder: say so (titles are read from every ROM once, then cached)
         GfxClear(g);
-        Fill(g, 0, 0, 1280, 720, 35, 38, 44);
-        DrawText(g, T("library.reading"), 640, 340, TextDim, Normal, 0, 1);
+        Fill(g, 0, 0, g->W(), g->H(), 35, 38, 44);
+        DrawText(g, T("library.reading"), g->W() / 2, g->H() / 2 - 20, TextDim, Normal, 0, 1);
         GfxPresent(g);
         library = BuildLibrary(libDirs, configDir, favs);
     };
@@ -1029,6 +1239,13 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
     enum { TabRecent, TabLibrary, TabFiles, TabSettings, TabHelp, TabCount };
     int tab = startInFiles ? TabFiles : recent.empty() ? TabLibrary : TabRecent;
     ListState recentSt, libSt, fileSt, settingsSt;
+    // portrait: open on the library, with the last game played selected
+    if (g->Rot && !startInFiles && !library.empty())
+    {
+        tab = TabLibrary;
+        if (!recent.empty())
+            for (int i = 0; i < (int)library.size(); i++) if (library[i].Path == recent[0].Path) libSt.Sel = i;
+    }
     // light animations: the tab underline slides, the screen fades in when the home screen opens
     float ulX = -1, ulW = 0;
     const auto openedAt = std::chrono::steady_clock::now();
@@ -1039,57 +1256,73 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
 
     while (appletMainLoop())
     {
-        g->Rot = general.count("menurot") ? atoi(general["menurot"].c_str()) : 0;
-        TouchRot = g->Rot;
+        g->Rot = TouchRot = Portrait::Orientation(general);
+        const bool portrait = g->Rot != 0;
         const std::string tabs[TabCount] = {T("tab.recent"), T("tab.library"), T("tab.files"), T("tab.settings"), T("tab.help")};
         
         bool gameTab = tab == TabRecent || tab == TabLibrary || tab == TabFiles;
         std::vector<Entry>& list = tab == TabRecent ? recent : tab == TabLibrary ? library : files;
         ListState& st = tab == TabRecent ? recentSt : tab == TabLibrary ? libSt : fileSt;
-        bool grid = gridView && tab != TabFiles;
+        bool grid = !portrait && gridView && tab != TabFiles;
         Entry* sel = (gameTab && !list.empty()) ? &list[std::clamp(st.Sel, 0, (int)list.size() - 1)] : nullptr;
 
         std::vector<std::string> hints;
         if (gameTab && sel)
         {
-            hints.push_back(T(sel->Dir ? "hint.open" : "hint.choose"));
+            hints.push_back(T(sel->Dir ? "hint.open" : portrait ? "hint.play" : "hint.choose"));
+            if (!sel->Dir && portrait) hints.push_back(T("hint.options"));
             if (!sel->Dir) hints.push_back(T("hint.favorite"));
         }
-        if (tab == TabFiles) hints.push_back(T("hint.addfolder"));
+        if (tab == TabFiles) hints.push_back(T(portrait ? "hint.addfolder.minus" : "hint.addfolder"));
         if (tab == TabFiles && dir.size() > 6) hints.push_back(T("hint.parent"));
         if (tab == TabSettings) hints.push_back(T("hint.change"));
         hints.push_back(T("hint.tab"));
         hints.push_back(T("hint.quit"));
 
         GfxClear(g);
-        Fill(g, 0, 0, 1280, 720, 35, 38, 44);
-        DrawText(g, "build " BUILD_STAMP, 44, 2, TextDim, Small);   // which build is being tested
-        DrawText(g, "Honeydew", 44, 26, Text, Big);
-        DrawText(g, version, 44 + TextWidth("Honeydew", Big) + 10, 40, TextDim, Small);
-        int tx = 1250;
-        int tabX[TabCount], tabW[TabCount];
-        for (int i = TabCount - 1; i >= 0; i--)
+        int tabX[TabCount], tabW[TabCount], tabsWidth = 0;
+        if (portrait)
         {
-            tabW[i] = TextWidth(tabs[i], Normal) + 30;
-            tx -= tabW[i];
-            tabX[i] = tx;
+            DrawScreenFrames(g);
+            DrawText(g, "build " BUILD_STAMP, Portrait::Margin, 2, TextDim, Small);   // which build is being tested
         }
+        else
+        {
+            Fill(g, 0, 0, 1280, 720, 35, 38, 44);
+            DrawText(g, "build " BUILD_STAMP, 44, 2, TextDim, Small);
+            DrawText(g, "Honeydew", 44, 26, Text, Big);
+            DrawText(g, version, 44 + TextWidth("Honeydew", Big) + 10, 40, TextDim, Small);
+        }
+        // tabs: right of the title; in portrait centred between the screens, closer together if they do not fit
+        for (int i = 0; i < TabCount; i++) tabsWidth += TextWidth(tabs[i], Normal);
+        const int pad = portrait ? std::clamp((Portrait::ScreenW - tabsWidth) / TabCount, 8, 36) : 30;
+        int tx = portrait ? (Portrait::Width - tabsWidth - pad * TabCount) / 2 : 1250 - tabsWidth - pad * TabCount;
+        for (int i = 0; i < TabCount; i++)
+        {
+            tabW[i] = TextWidth(tabs[i], Normal) + pad;
+            tabX[i] = tx;
+            tx += tabW[i];
+        }
+        const int tabY = portrait ? Portrait::TabY : 30, lineY = portrait ? Portrait::TabY + 44 : 76;
         bool animating = false;
         for (int i = 0; i < TabCount; i++)
         {
-            DrawText(g, tabs[i], tabX[i] + 15, 30, i == tab ? AccentText : TextDim, Normal);
+            DrawText(g, tabs[i], tabX[i] + pad / 2, tabY, i == tab ? AccentText : TextDim, Normal);
             if (i == tab)
             {
-                float tx0 = (float)tabX[i] + 8, tw0 = (float)tabW[i] - 16;
+                float tx0 = (float)tabX[i] + pad / 4, tw0 = (float)tabW[i] - pad / 2;
                 if (ulX < 0) { ulX = tx0; ulW = tw0; }
                 ulX += (tx0 - ulX) * 0.35f; ulW += (tw0 - ulW) * 0.35f;
                 if (std::fabs(tx0 - ulX) < 1 && std::fabs(tw0 - ulW) < 1) { ulX = tx0; ulW = tw0; }
                 else animating = true;
-                Fill(g, (int)ulX, 76, (int)ulW, 4, 0, 200, 235);
+                Fill(g, (int)ulX, lineY, (int)ulW, 4, 0, 200, 235);
             }
         }
-        Fill(g, 30, 88, 1220, 1, 90, 96, 106);
-        Fill(g, 30, 646, 1220, 1, 90, 96, 106);
+        if (!portrait)
+        {
+            Fill(g, 30, 88, 1220, 1, 90, 96, 106);
+            Fill(g, 30, 646, 1220, 1, 90, 96, 106);
+        }
 
         std::vector<Item> settingItems;
         std::string footer;
@@ -1097,8 +1330,14 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
         {
             if (list.empty())
                 DrawWrapped(g, T(tab == TabRecent ? "empty.recent" : tab == TabLibrary ? (libDirs.empty() ? "empty.nolibrary" : "empty.library") : "empty.folder"),
-                            80, 140, 1100, TextDim, Normal);
-            if (grid) DrawGrid(g, list, st, configDir);
+                            portrait ? Portrait::Margin + 24 : 80, portrait ? Portrait::BottomY + 24 : 140, portrait ? Portrait::ScreenW - 48 : 1100, TextDim, Normal);
+            if (portrait)
+            {
+                DrawPortraitList(g, list, st, configDir, animating);
+                if (tab == TabFiles) DrawFilesTop(g, sel, dir, std::find(libDirs.begin(), libDirs.end(), dir) != libDirs.end(), configDir);
+                else if (sel) DrawHighlight(g, *sel, configDir, Portrait::TopY + 40);
+            }
+            else if (grid) DrawGrid(g, list, st, configDir);
             else
             {
                 DrawGameList(g, list, st, configDir);
@@ -1109,8 +1348,9 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
         else if (tab == TabSettings)
         {
             auto save = [&]() { note = WriteKeyValues(uiFile, general) ? T("settings.saved") : Tf("write.fail", {uiFile}); };
-            Item h; h.Label = T("header.library"); h.Header = true; settingItems.push_back(h);
-                        settingItems.push_back({T("settings.view"), T(gridView ? "view.grid" : "view.list"), [&](int, bool) { gridView = !gridView; saveHome(); }});
+            Item h; h.Label = T("header.general"); h.Header = true; settingItems.push_back(h);
+            if (!portrait)   // portrait: list only (covers come later)
+                settingItems.push_back({T("settings.view"), T(gridView ? "view.grid" : "view.list"), [&](int, bool) { gridView = !gridView; saveHome(); }});
             settingItems.push_back({T("settings.menurot"), g->Rot == 1 ? "90°" : g->Rot == 3 ? "270°" : T("rotation.normal"), [&, save](int, bool) {
                 int next = g->Rot == 0 ? 1 : g->Rot == 1 ? 3 : 0;   // 0 -> 1 -> 3 -> 0
                 general["menurot"] = std::to_string(next);
@@ -1136,6 +1376,7 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
                     files = ListDir(dir);
                 }});
             }
+            if (!libDirs.empty()) { h.Label = T("header.library"); settingItems.push_back(h); }
             for (size_t i = 0; i < libDirs.size(); i++)
                 settingItems.push_back({libDirs[i], T("settings.remove"), [&, i](int, bool act) {
                     if (!act) return;
@@ -1144,7 +1385,7 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
                     loadLibrary();
                     note = T("settings.removed");
                 }});
-            for (Item& it : SettingItems(general, nullptr, true, save)) settingItems.push_back(it);
+            for (Item& it : SettingItems(general, nullptr, true, save, portrait)) settingItems.push_back(it);
             {
                 Item ch; ch.Label = T("header.controls"); ch.Header = true; settingItems.push_back(ch);
                 std::vector<ControlProfile> profiles = LoadProfiles(configDir);
@@ -1157,40 +1398,49 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
                 }});
                 settingItems.push_back({T("settings.editprofiles"), "", [&](int, bool act) { if (act) ProfilesPage(g, configDir); }});
             }
-            DrawList(g, settingItems, settingsSt, ListX, ListY, 1200, 9, 58);
+            const ListArea a = PageArea(g);
+            DrawList(g, settingItems, settingsSt, a.X, a.Y, a.W, a.Rows, a.RowH);
+            if (portrait) DrawSelected(g, settingItems, settingsSt);
             footer = note.empty() ? T("settings.footer") : note;
         }
+        else if (portrait)
+            DrawHelpPortrait(g);
         else
             DrawHelp(g);
-        if (!footer.empty()) DrawText(g, footer, 50, 666, note.empty() || gameTab ? TextDim : AccentText, Small, HintsLeft(hints) - 90);
+        if (!footer.empty())
+        {
+            const SDL_Color c = note.empty() || gameTab ? TextDim : AccentText;
+            if (portrait) DrawNote(g, tab == TabSettings && note.empty() ? T("settings.footer.portrait") : footer, c, 0);
+            else DrawText(g, footer, 50, 666, c, Small, HintsLeft(hints) - 90);
+        }
         DrawHints(g, hints);
-        if (tab == TabFiles && !grid)
+        if (!portrait && tab == TabFiles && !grid)
         {
             bool in_ = std::find(libDirs.begin(), libDirs.end(), dir) != libDirs.end();
             Fill(g, AddX, AddY, AddW, AddH, in_ ? 45 : 0, in_ ? 52 : 120, in_ ? 60 : 150);
             DrawText(g, T(in_ ? "folder.added" : "folder.add"), AddX + AddW / 2, AddY + 18, Text, Normal, AddW - 20, 1);
         }
         long fadeMs = (long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - openedAt).count();
-        if (fadeMs < 250) { Fill(g, 0, 0, 1280, 720, 35, 38, 44, (int)(255 - fadeMs * 255 / 250)); animating = true; }
+        if (fadeMs < 250) { Fill(g, 0, 0, g->W(), g->H(), 35, 38, 44, (int)(255 - fadeMs * 255 / 250)); animating = true; }
         GfxPresent(g);
         Trim();
 
         Input in;
         if (!Poll(in, animating ? 16 : 100)) continue;
-        if (in.Button == BtnPlus || in.Button == BtnMinus) return HomeChoice();
+        if (in.Button == BtnPlus || (!portrait && in.Button == BtnMinus)) return HomeChoice();
         if (in.Button == BtnL || in.Button == BtnR || in.Button == BtnZL || in.Button == BtnZR)
         {
             tab = (tab + ((in.Button == BtnL || in.Button == BtnZL) ? TabCount - 1 : 1)) % TabCount;
             note.clear();
             continue;
         }
-        if (in.Tap && in.TouchY < 88)
+        if (in.Tap && (portrait ? in.TouchY >= Portrait::MidY && in.TouchY < Portrait::TabY + 62 : in.TouchY < 88))
         {
             for (int i = 0; i < TabCount; i++)
                 if (in.TouchX >= tabX[i] && in.TouchX < tabX[i] + tabW[i]) tab = i;
             continue;
         }
-        if (tab == TabSettings) { ListInput(settingItems, settingsSt, in, ListX, ListY, 1200, 9, 58); continue; }
+        if (tab == TabSettings) { PageInput(g, settingItems, settingsSt, in); continue; }
         if (tab == TabHelp) continue;
 
         int n = (int)list.size();
@@ -1238,7 +1488,22 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
             });
             if (tab == TabLibrary) for (int i = 0; i < (int)library.size(); i++) if (library[i].Path == keep) libSt.Sel = i;
         };
-        const int step = grid ? GridCols : 1, page = grid ? GridCols * GridRows : Rows;
+        const int rows = portrait ? Portrait::Rows : Rows, rowH = portrait ? Portrait::RowH : RowH;
+        // A (or a second tap) on a game: portrait starts it from its save, without loading a state
+        auto activate = [&](Entry& e) -> HomeChoice {
+            if (e.Dir || !portrait) return open(e);
+            HomeChoice c;
+            c.Path = e.Path;
+            c.LoadSlot = -1;
+            return c;
+        };
+        auto addFolder = [&]() {
+            if (std::find(libDirs.begin(), libDirs.end(), dir) == libDirs.end()) libDirs.push_back(dir);
+            saveHome();
+            loadLibrary();
+            tab = TabLibrary;
+        };
+        const int step = grid ? GridCols : 1, page = grid ? GridCols * GridRows : rows;
         if (in.Button == BtnUp && n)
             st.Sel = grid ? (st.Sel >= step ? st.Sel - step : st.Sel) : (st.Sel + n - 1) % n;
         else if (in.Button == BtnDown && n)
@@ -1248,32 +1513,33 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
         }
         else if (in.Button == BtnLeft && n) st.Sel = grid ? std::max(st.Sel - 1, 0) : std::max(st.Sel - page, 0);
         else if (in.Button == BtnRight && n) st.Sel = grid ? std::min(st.Sel + 1, n - 1) : std::min(st.Sel + page, n - 1);
-        else if (in.Button == BtnA && sel) { HomeChoice c = open(*sel); if (!c.Path.empty()) return c; }
+        else if (in.Button == BtnA && sel) { HomeChoice c = activate(*sel); if (!c.Path.empty()) return c; }
+        else if (portrait && in.Button == BtnY && sel && !sel->Dir) { HomeChoice c = open(*sel); if (!c.Path.empty()) return c; }
         else if (in.Button == BtnX && sel) toggleFav(*sel);
         else if (in.Button == BtnB && tab == TabFiles && !files.empty() && files[0].Up) open(files[0]);
-        else if ((in.Button == BtnY && tab == TabFiles) || (in.Tap && tab == TabFiles && !grid && in.TouchX >= AddX && in.TouchX < AddX + AddW && in.TouchY >= AddY && in.TouchY < AddY + AddH))
-        {
-            if (std::find(libDirs.begin(), libDirs.end(), dir) == libDirs.end()) libDirs.push_back(dir);
-            saveHome();
-            loadLibrary();
-            tab = TabLibrary;
-        }
+        else if (tab == TabFiles && (portrait ? in.Button == BtnMinus || (in.Tap && in.TouchY >= PAddY && in.TouchY < PAddY + PAddH)
+                                              : in.Button == BtnY || (in.Tap && !grid && in.TouchX >= AddX && in.TouchX < AddX + AddW && in.TouchY >= AddY && in.TouchY < AddY + AddH)))
+            addFolder();
         else if (in.DragY)
         {
             static int acc = 0;
-            const int unit = grid ? TileH + TileGap : RowH;
+            const int unit = grid ? TileH + TileGap : rowH;
             acc += in.DragY;
-            int rowsTotal = grid ? (n + GridCols - 1) / GridCols : n, vis = grid ? GridRows : Rows;
+            int rowsTotal = grid ? (n + GridCols - 1) / GridCols : n, vis = grid ? GridRows : rows;
             while (acc <= -unit) { acc += unit; st.Top = std::min(st.Top + 1, std::max(rowsTotal - vis, 0)); }
             while (acc >= unit) { acc -= unit; st.Top = std::max(st.Top - 1, 0); }
             if (grid) st.Sel = std::clamp(st.Sel, st.Top * GridCols, std::min((st.Top + GridRows) * GridCols - 1, std::max(n - 1, 0)));
-            else st.Sel = std::clamp(st.Sel, st.Top, std::max(st.Top + Rows - 1, 0));
+            else st.Sel = std::clamp(st.Sel, st.Top, std::max(st.Top + rows - 1, 0));
         }
         else if (in.Tap && n)
         {
             // tap: select, tap again: open
             int i = -1;
-            if (grid && in.TouchY >= GridY && in.TouchX >= GridX)
+            if (portrait)
+            {
+                if (in.TouchY >= Portrait::BottomY && in.TouchY < Portrait::BottomY + Portrait::ScreenH) i = st.Top + (in.TouchY - Portrait::BottomY) / rowH;
+            }
+            else if (grid && in.TouchY >= GridY && in.TouchX >= GridX)
             {
                 int c = (in.TouchX - GridX) / (TileW + TileGap), r = (in.TouchY - GridY) / (TileH + TileGap);
                 if (c < GridCols && r < GridRows) i = (st.Top + r) * GridCols + c;
@@ -1284,7 +1550,7 @@ HomeChoice RunHome(Gfx* g, const std::string& configDir, const std::string& star
                 i = st.Sel;
             if (i >= 0 && i < n)
             {
-                if (i == st.Sel) { HomeChoice c = open(list[i]); if (!c.Path.empty()) return c; }
+                if (i == st.Sel) { HomeChoice c = activate(list[i]); if (!c.Path.empty()) return c; }
                 else st.Sel = i;
             }
         }

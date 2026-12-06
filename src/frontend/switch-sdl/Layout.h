@@ -23,6 +23,7 @@
 #include <string>
 
 #include "../ScreenLayout.h"
+#include "Portrait.h"
 
 // Screen layouts of the Switch frontend, on top of the melonDS ScreenLayout (the one of the Qt frontend). Independent of
 // the renderer and of the console: built and tested on a PC (tools/layout_test.cpp).
@@ -60,6 +61,9 @@ public:
     // topOnly: the bottom screen is hidden (automatic big screen)
     void Setup(const DisplayOptions& o, bool topOnly, int width = 1280, int height = 720);
 
+    // portrait mode: the two screens in the rectangles of Portrait.h (rot: 1 or 3)
+    void SetupPortrait(int rot, bool swap);
+
     int NumQuads = 0;
     ScreenQuad Quads[kMaxScreenTransforms];
 
@@ -70,6 +74,8 @@ public:
 
 private:
     ScreenLayout Layout;
+    int PortraitRot = 0;     // 0: the ScreenLayout is used
+    bool PortraitSwap = false;
 };
 
 // Automatic big screen: says when to show the top screen alone. The bottom screen must be black for HoldFrames frames

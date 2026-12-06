@@ -69,8 +69,26 @@ const char* RotationName(int rotation)
     return rotation == 1 ? "rotation.book90" : rotation == 3 ? "rotation.book270" : "rotation.normal";
 }
 
+void SwitchLayout::SetupPortrait(int rot, bool swap)
+{
+    PortraitRot = rot;
+    PortraitSwap = swap;
+    const float s = Portrait::ScreenW / 256.f, x = Portrait::Margin;
+    NumQuads = 2;
+    for (int i = 0; i < 2; i++)
+    {
+        // place 0 = upper rectangle
+        const float y = i == 0 ? Portrait::TopY : Portrait::BottomY;
+        const float cw[6] = {0, s, -s, 0, 1280 - y, x};      // 90 degrees
+        const float ccw[6] = {0, -s, s, 0, y, 720 - x};      // 270 degrees
+        Quads[i].Screen = swap ? 1 - i : i;
+        std::copy(rot == 3 ? ccw : cw, (rot == 3 ? ccw : cw) + 6, Quads[i].Mtx);
+    }
+}
+
 void SwitchLayout::Setup(const DisplayOptions& o, bool topOnly, int width, int height)
 {
+    PortraitRot = 0;
     static const ScreenLayoutType types[] = {screenLayout_Natural, screenLayout_Horizontal, screenLayout_Hybrid};
     static const ScreenSizing sizings[] = {screenSizing_Even, screenSizing_EmphTop, screenSizing_EmphBot, screenSizing_TopOnly, screenSizing_BotOnly};
     ScreenLayoutType type = types[std::clamp(o.Layout, 0, 2)];
@@ -103,6 +121,17 @@ void SwitchLayout::Setup(const DisplayOptions& o, bool topOnly, int width, int h
 
 bool SwitchLayout::Touch(int px, int py, int& x, int& y)
 {
+    if (PortraitRot)
+    {
+        // console pixel -> portrait pixel -> pixel of the bottom DS screen
+        const int lx = PortraitRot == 3 ? 720 - py : py, ly = PortraitRot == 3 ? px : 1280 - px;
+        const int top = PortraitSwap ? Portrait::TopY : Portrait::BottomY;
+        if (lx < Portrait::Margin || lx >= Portrait::Margin + Portrait::ScreenW || ly < top || ly >= top + Portrait::ScreenH)
+            return false;
+        x = (lx - Portrait::Margin) * 256 / Portrait::ScreenW;
+        y = (ly - top) * 192 / Portrait::ScreenH;
+        return true;
+    }
     x = px; y = py;
     return Layout.GetTouchCoords(x, y, false);
 }

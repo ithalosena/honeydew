@@ -178,13 +178,16 @@
     "settings.view": "View",
     "view.grid": "grid",
     "view.list": "list",
-    "settings.menurot": "Menu orientation",
+    "settings.menurot": "Orientation",
     "settings.language": "Language",
     "language.auto": "automatic ({0})",
     "settings.remove": "remove",
     "settings.removed": "Folder removed from the library.",
     "settings.defaultprofile": "Default profile",
     "settings.editprofiles": "Edit control profiles",
+    "header.general": "General",
+    "help.swap.portrait": "Swap the screens",
+    "settings.footer.portrait": "Each game can have its own settings: in the library, press {Y}",
     "settings.footer": "A game can have its own settings: its page, then \"Settings of this game\"",
     "folder.added": "Already in the library",
     "folder.add": "Add this folder",
@@ -209,5 +212,9 @@
     "error.read.body": "The file could not be read (or is too small to be a DS game):",
     "error.invalid.title": "This file is not a valid DS game",
     "error.invalid.body": "melonDS did not recognise this file as a Nintendo DS ROM:",
-    "applet.message": "  Honeydew was started from the Album (applet mode):\n  this mode does not leave enough memory for the emulator.\n\n  Start it in application mode:\n   1. In the HOME menu, hold R while starting a game (any game).\n   2. Keep holding R while choosing the user.\n   3. The homebrew menu opens: start Honeydew.\n\n  Press any button to quit.\n"
+    "applet.message": "  Honeydew was started from the Album (applet mode):\n  this mode does not leave enough memory for the emulator.\n\n  Start it in application mode:\n   1. In the HOME menu, hold R while starting a game (any game).\n   2. Keep holding R while choosing the user.\n   3. The homebrew menu opens: start Honeydew.\n\n  Press any button to quit.\n",
+    "hint.play": "{A} Play",
+    "hint.options": "{Y} Options",
+    "hint.addfolder.minus": "{MINUS} Add folder",
+    "game.continueauto": "Continue from the automatic state"
 }

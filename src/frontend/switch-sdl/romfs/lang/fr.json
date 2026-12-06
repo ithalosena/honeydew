@@ -178,13 +178,16 @@
     "settings.view": "Présentation",
     "view.grid": "grille",
     "view.list": "liste",
-    "settings.menurot": "Orientation du menu",
+    "settings.menurot": "Orientation",
     "settings.language": "Langue",
     "language.auto": "automatique ({0})",
     "settings.remove": "retirer",
     "settings.removed": "Dossier retiré de la bibliothèque.",
     "settings.defaultprofile": "Profil par défaut",
     "settings.editprofiles": "Modifier les profils de commandes",
+    "header.general": "Général",
+    "help.swap.portrait": "Échanger les écrans",
+    "settings.footer.portrait": "Chaque jeu peut avoir ses réglages : dans la bibliothèque, appuyez sur {Y}",
     "settings.footer": "Un jeu peut avoir ses propres réglages : sa page, puis « Réglages de ce jeu »",
     "folder.added": "Déjà dans la bibliothèque",
     "folder.add": "Ajouter ce dossier",
@@ -209,5 +212,9 @@
     "error.read.body": "Le fichier n'a pas pu être lu (ou il est trop petit pour être un jeu DS) :",
     "error.invalid.title": "Ce fichier n'est pas un jeu DS valide",
     "error.invalid.body": "melonDS n'a pas reconnu ce fichier comme une ROM de Nintendo DS :",
-    "applet.message": "  Honeydew a ete lance depuis l'Album (mode applet) :\n  ce mode ne laisse pas assez de memoire a l'emulateur.\n\n  Lancez-le en mode application :\n   1. Dans le menu HOME, maintenez R en lancant un jeu (n'importe lequel).\n   2. Gardez R maintenu en choisissant l'utilisateur.\n   3. Le menu des homebrews s'ouvre : lancez Honeydew.\n\n  Appuyez sur un bouton pour quitter.\n"
+    "applet.message": "  Honeydew a ete lance depuis l'Album (mode applet) :\n  ce mode ne laisse pas assez de memoire a l'emulateur.\n\n  Lancez-le en mode application :\n   1. Dans le menu HOME, maintenez R en lancant un jeu (n'importe lequel).\n   2. Gardez R maintenu en choisissant l'utilisateur.\n   3. Le menu des homebrews s'ouvre : lancez Honeydew.\n\n  Appuyez sur un bouton pour quitter.\n",
+    "hint.play": "{A} Jouer",
+    "hint.options": "{Y} Options",
+    "hint.addfolder.minus": "{MINUS} Ajouter le dossier",
+    "game.continueauto": "Continuer depuis l'état automatique"
 }

@@ -23,6 +23,7 @@
 
 #include <switch.h>
 
+#include "Portrait.h"
 #include "Ui.h"
 
 namespace Ui
@@ -182,7 +183,7 @@ int DrawText(Gfx* g, const std::string& text, int x, int y, SDL_Color c, FontSiz
     return w;
 }
 
-int DrawWrapped(Gfx* g, const std::string& text, int x, int y, int width, SDL_Color c, FontSize size, int maxLines)
+int DrawWrapped(Gfx* g, const std::string& text, int x, int y, int width, SDL_Color c, FontSize size, int maxLines, int align)
 {
     int lineH = FontPx[size] * 13 / 10, lines = 0;
     size_t p = 0;
@@ -202,18 +203,40 @@ int DrawWrapped(Gfx* g, const std::string& text, int x, int y, int width, SDL_Co
             std::string cand = line.empty() ? word : line + " " + word;
             if (!line.empty() && TextWidth(cand, size) > width)
             {
-                if (maxLines && lines == maxLines - 1) { DrawText(g, line + " " + word, x, y + lines * lineH, c, size, width); return (lines + 1) * lineH; }
-                DrawText(g, line, x, y + lines * lineH, c, size, width);
+                if (maxLines && lines == maxLines - 1) { DrawText(g, line + " " + word, x, y + lines * lineH, c, size, width, align); return (lines + 1) * lineH; }
+                DrawText(g, line, x, y + lines * lineH, c, size, width, align);
                 lines++;
                 line = word;
             }
             else line = cand;
         } while (q < para.size());
         if (maxLines && lines >= maxLines) break;
-        DrawText(g, line, x, y + lines * lineH, c, size, width);
+        DrawText(g, line, x, y + lines * lineH, c, size, width, align);
         lines++;
     }
     return lines * lineH;
+}
+
+void DrawScroll(Gfx* g, const std::string& text, int x, int y, SDL_Color c, FontSize size, int width, int offset)
+{
+    bool wasBlend = g->Blend;
+    GfxBlendMode(g, true);
+    int rx = x - offset;
+    for (const Run& r : Runs(text))
+    {
+        const GfxTex* t = RunTexture(r, size, c);
+        if (!t || !t->Id) continue;
+        // only the part of the run inside x..x+width
+        const int left = std::max(rx, x), right = std::min(rx + t->W, x + width);
+        if (right > left)
+        {
+            SDL_Rect s {left - rx, 0, right - left, t->H};
+            SDL_Rect d {left, y - (r.Icon ? FontPx[size] / 10 : 0), right - left, t->H};
+            GfxCopy(g, t, &s, &d, 2);
+        }
+        rx += t->W;
+    }
+    GfxBlendMode(g, wasBlend);
 }
 
 void Fill(Gfx* g, int x, int y, int w, int h, int r, int gr, int b, int a)
@@ -228,8 +251,44 @@ void Fill(Gfx* g, int x, int y, int w, int h, int r, int gr, int b, int a)
 
 void SetColorBg(Gfx* g) { GfxColor(g, 35, 38, 44, 255); }
 
+void DrawScreenFrames(Gfx* g)
+{
+    using namespace Portrait;
+    Fill(g, 0, 0, Width, Height, 35, 38, 44);
+    for (int y : {TopY, BottomY})
+    {
+        Fill(g, Margin - Border, y - Border, ScreenW + 2 * Border, ScreenH + 2 * Border, 12, 12, 14);
+        Fill(g, Margin, y, ScreenW, ScreenH, 27, 29, 34);
+    }
+}
+
+// portrait: the hints centred at the bottom of the band between the screens, on two lines if needed
+static void DrawHintsPortrait(Gfx* g, const std::vector<std::string>& hints)
+{
+    const int space = 28;
+    std::vector<std::vector<std::string>> lines(1);
+    int w = 0;
+    for (const std::string& h : hints)
+    {
+        int hw = TextWidth(h, Small);
+        if (!lines.back().empty() && w + space + hw > Portrait::ScreenW) { lines.push_back({}); w = 0; }
+        w += (lines.back().empty() ? 0 : space) + hw;
+        lines.back().push_back(h);
+    }
+    int y = lines.size() > 1 ? Portrait::MidY + 160 : Portrait::MidY + 176;
+    for (auto& line : lines)
+    {
+        int total = -space;
+        for (auto& h : line) total += TextWidth(h, Small) + space;
+        int x = (Portrait::Width - total) / 2;
+        for (auto& h : line) x += DrawText(g, h, x, y, Text, Small) + space;
+        y += 32;
+    }
+}
+
 void DrawHints(Gfx* g, const std::vector<std::string>& hints, int y)
 {
+    if (g->Rot) { DrawHintsPortrait(g, hints); return; }
     int x = 1240;
     for (auto it = hints.rbegin(); it != hints.rend(); ++it)
     {
@@ -249,6 +308,13 @@ int HintsLeft(const std::vector<std::string>& hints)
 void DrawFrame(Gfx* g, const std::string& title, const std::vector<std::string>& hints)
 {
     GfxClear(g);
+    if (g->Rot)
+    {
+        DrawScreenFrames(g);
+        DrawText(g, title, Portrait::Width / 2, Portrait::TitleY, Text, Big, Portrait::ScreenW, 1);
+        DrawHints(g, hints);
+        return;
+    }
     Fill(g, 0, 0, 1280, 720, 35, 38, 44);
     DrawText(g, title, 60, 26, Text, Big);
     Fill(g, 30, 88, 1220, 1, 90, 96, 106);
@@ -397,6 +463,13 @@ void DrawList(Gfx* g, const std::vector<Item>& items, ListState& st, int x, int 
         else
             Fill(g, x + 16, ry + rowH - 1, w - 32, 1, 60, 65, 74);
         int ty = ry + (rowH - 36) / 2;
+        if (g->Rot && !it.Value.empty())
+        {
+            // portrait: the value under the name
+            DrawText(g, it.Label, x + 20, ry + 6, Text, Normal, w - 40);
+            DrawText(g, it.Value, x + 20, ry + 40, AccentText, Small, w - 40);
+            continue;
+        }
         int vw = it.Value.empty() ? 0 : TextWidth(it.Value, Normal);
         DrawText(g, it.Label, x + 20, ty, Text, Normal, w - 60 - std::min(vw, w / 2));
         if (!it.Value.empty())
@@ -454,7 +527,8 @@ void Message(Gfx* g, const std::string& title, const std::string& body, const st
     for (;;)
     {
         DrawFrame(g, title, {UI_A " " + button});
-        DrawWrapped(g, body, 60, 130, 1160, Text, Normal);
+        if (g->Rot) DrawWrapped(g, body, Portrait::Margin + 24, Portrait::TopY + 24, Portrait::ScreenW - 48, Text, Normal);
+        else DrawWrapped(g, body, 60, 130, 1160, Text, Normal);
         GfxPresent(g);
         Trim();
         Input in;

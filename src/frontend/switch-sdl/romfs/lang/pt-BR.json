@@ -178,13 +178,16 @@
     "settings.view": "Visualização",
     "view.grid": "grade",
     "view.list": "lista",
-    "settings.menurot": "Orientação do menu",
+    "settings.menurot": "Orientação",
     "settings.language": "Idioma",
     "language.auto": "automático ({0})",
     "settings.remove": "remover",
     "settings.removed": "Pasta removida da biblioteca.",
     "settings.defaultprofile": "Perfil padrão",
     "settings.editprofiles": "Editar perfis de controle",
+    "header.general": "Geral",
+    "help.swap.portrait": "Inverter as telas",
+    "settings.footer.portrait": "Cada jogo pode ter ajustes próprios: na biblioteca, aperte {Y}",
     "settings.footer": "Um jogo pode ter configurações próprias: abra-o e escolha \"Configurações deste jogo\"",
     "folder.added": "Já está na biblioteca",
     "folder.add": "Adicionar esta pasta",
@@ -209,5 +212,9 @@
     "error.read.body": "O arquivo não pôde ser lido (ou é pequeno demais para ser um jogo de DS):",
     "error.invalid.title": "Este arquivo não é um jogo de DS válido",
     "error.invalid.body": "O melonDS não reconheceu este arquivo como uma ROM de Nintendo DS:",
-    "applet.message": "  O Honeydew foi aberto pelo Album (modo applet):\n  nesse modo nao ha memoria suficiente para o emulador.\n\n  Abra em modo aplicativo:\n   1. No menu HOME, segure R ao abrir um jogo (qualquer um).\n   2. Continue segurando R ao escolher o usuario.\n   3. O menu de homebrews abre: inicie o Honeydew.\n\n  Aperte qualquer botao para sair.\n"
+    "applet.message": "  O Honeydew foi aberto pelo Album (modo applet):\n  nesse modo nao ha memoria suficiente para o emulador.\n\n  Abra em modo aplicativo:\n   1. No menu HOME, segure R ao abrir um jogo (qualquer um).\n   2. Continue segurando R ao escolher o usuario.\n   3. O menu de homebrews abre: inicie o Honeydew.\n\n  Aperte qualquer botao para sair.\n",
+    "hint.play": "{A} Jogar",
+    "hint.options": "{Y} Opções",
+    "hint.addfolder.minus": "{MINUS} Adicionar pasta",
+    "game.continueauto": "Continuar do estado automático"
 }
